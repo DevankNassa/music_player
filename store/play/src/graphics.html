@@ -1,0 +1,163 @@
+<!doctype html>
+<!--
+  Google Play listing graphics for Instant Playlist.
+  Rendered by render.sh with headless Chromium:
+    graphics.html?shot=1..6   phone screenshot, 1080x1920
+    graphics.html?feature     feature graphic, 1024x500
+  Screens in img/ are the rebuilt app screens from the demo/guide project
+  (2x renders of a 390x844 screen inside a 14pt frame). Only the screen is
+  shown: the frame is cut away and the status bar (with the camera cutout)
+  and home indicator are painted over, because Play asks for no device
+  imagery.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  @font-face { font-family: Caprasimo; src: url(../../../assets/fonts/Caprasimo-Regular.ttf); }
+  @font-face { font-family: Figtree; src: url(../../../assets/fonts/Figtree-Regular.ttf); font-weight: 400; }
+  @font-face { font-family: Figtree; src: url(../../../assets/fonts/Figtree-SemiBold.ttf); font-weight: 600; }
+
+  /* Organic tokens (lib/theme/organic.dart, light). */
+  :root {
+    --bg: #F5EAD8;
+    --cream: #F9F4ED;
+    --text: #201E1D;
+    --accent: #C67139;
+    --accent600: #B2622D;
+    --accent700: #8C491A;
+    --sage: #7A8A5E;
+    --sage700: #56633F;
+    --sage300: #CCDBB2;
+    --sage400: #AEBF92;
+  }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { overflow: hidden; background: var(--accent); }
+  body { font-family: Figtree, sans-serif; -webkit-font-smoothing: antialiased; }
+
+  /* ---------- Phone screenshot ---------- */
+  .shot {
+    position: relative; width: 1080px; height: 1920px; overflow: hidden;
+    background: var(--accent); color: var(--cream);
+  }
+  .shot.sage { background: var(--sage); }
+  .rings {
+    position: absolute; border-radius: 50%;
+    background: repeating-radial-gradient(circle,
+      rgba(255,255,255,0.07) 0 46px, rgba(255,255,255,0) 46px 92px);
+  }
+  .caption { position: absolute; left: 50px; right: 50px; top: 96px; text-align: center; }
+  .caption h1 {
+    font-family: Caprasimo, serif; font-weight: 400; font-size: 76px; line-height: 1.08;
+    letter-spacing: -0.5px;
+  }
+  .caption p { margin-top: 14px; font-size: 38px; line-height: 1.25; opacity: 0.92; }
+
+  /* The screen crop: image px 30..806 x 92..1714 (screen y 64..1686 at 2x),
+     inside the frame's rounded corners. */
+  .screen {
+    --s: 1;
+    position: absolute; left: 50%; top: 300px;
+    width: calc(776px * var(--s)); height: calc(1622px * var(--s));
+    transform: translateX(-50%);
+    border-radius: calc(110px * var(--s)); overflow: hidden; background: var(--bg);
+    box-shadow: 0 34px 70px rgba(40, 24, 12, 0.38), 0 6px 18px rgba(40, 24, 12, 0.18);
+  }
+  .screen .inner {
+    position: absolute; left: 0; top: 0; width: 776px; height: 1622px;
+    transform: scale(var(--s)); transform-origin: 0 0; overflow: hidden;
+  }
+  .screen img { position: absolute; left: -30px; top: -92px; width: 836px; height: 1744px; }
+  /* Paint over what is left of the status bar (screen y 64..100). */
+  .screen .band { position: absolute; left: 0; top: 0; width: 776px; height: 36px; overflow: hidden; background: var(--bg); }
+  .screen .band svg { position: absolute; left: 0; top: 0; }
+  .screen .band .scrim { position: absolute; inset: 0; background: rgba(32, 30, 29, 0.4); }
+  /* Paint over the home indicator (image px 284..552 x 1690..1700). */
+  .screen .homebar {
+    position: absolute; left: 230px; top: 1586px; width: 316px; height: 30px; background: var(--bg);
+  }
+
+  /* ---------- Feature graphic ---------- */
+  .feature {
+    position: relative; width: 1024px; height: 500px; overflow: hidden;
+    background: var(--accent); color: var(--cream);
+  }
+  .disc {
+    position: absolute; border-radius: 50%;
+    background: repeating-radial-gradient(circle, var(--sage300) 0 34px, var(--sage400) 34px 68px);
+  }
+  .disc::after {
+    content: ""; position: absolute; left: 50%; top: 50%; width: 140px; height: 140px;
+    transform: translate(-50%, -50%); border-radius: 50%; background: var(--bg);
+  }
+  .feature .text { position: absolute; left: 84px; top: 0; bottom: 0; width: 430px;
+    display: flex; flex-direction: column; justify-content: center; }
+  .feature h1 { font-family: Caprasimo, serif; font-weight: 400; font-size: 62px; line-height: 1.02; }
+  .feature p { margin-top: 22px; font-size: 26px; line-height: 1.35; }
+  .feature p b { font-weight: 600; }
+  .panel {
+    --s: 0.56;
+    position: absolute; right: 84px; top: 50%;
+    width: calc(744px * var(--s)); height: calc(600px * var(--s));
+    transform: translateY(-50%);
+    border-radius: calc(56px * var(--s)); overflow: hidden; background: var(--bg);
+    box-shadow: 0 22px 44px rgba(40, 24, 12, 0.35), 0 4px 12px rgba(40, 24, 12, 0.18);
+  }
+  .panel .inner {
+    position: absolute; left: 0; top: 0; width: 744px; height: 600px;
+    transform: scale(var(--s)); transform-origin: 0 0; overflow: hidden;
+  }
+  /* mix.png px 46..790 x 240..840: the fader card and the sentence under it. */
+  .panel img { position: absolute; left: -46px; top: -240px; width: 836px; height: 1744px; }
+</style>
+</head>
+<body>
+<script>
+  const SHOTS = [
+    { img: "mix", bg: "", h: "Pick tags, get a playlist", p: "Set each tag to Only, Any or No",
+      rings: { x: 880, y: 300, r: 620 } },
+    { img: "mix-results", bg: "sage", h: "See which songs match", p: "Then play them all, or keep adjusting",
+      rings: { x: 160, y: 260, r: 600 } },
+    { img: "tag", bg: "", h: "Tag songs as they play", p: "Tap the tags that fit. The music keeps going.",
+      rings: { x: 920, y: 1780, r: 700 } },
+    { img: "add-sheet", bg: "sage", band: "disc dim", h: "Use any tag you like", p: "Mood, language, occasion, anything",
+      rings: { x: 140, y: 1700, r: 680 } },
+    { img: "player", bg: "", band: "disc", h: "Tags stay in the song file", p: "Move or copy a song and its tags go with it",
+      rings: { x: 940, y: 240, r: 620 } },
+    { img: "library", bg: "sage", h: "Plays the music you own", p: "No account, no ads, no streaming",
+      rings: { x: 120, y: 280, r: 600 } },
+  ];
+
+  const q = new URLSearchParams(location.search);
+  if (q.has("feature")) {
+    document.body.innerHTML = `
+      <div class="feature">
+        <div class="disc" style="left:${880 - 300}px; top:${400 - 300}px; width:600px; height:600px"></div>
+        <div class="text">
+          <h1>Instant Playlist</h1>
+          <p>Tag your own songs. Set each tag to <b>Only</b>, <b>Any</b> or <b>No</b>. Get a playlist.</p>
+        </div>
+        <div class="panel"><div class="inner"><img src="img/mix.png"></div></div>
+      </div>`;
+  } else {
+    const s = SHOTS[(parseInt(q.get("shot") || "1", 10) - 1)];
+    const scale = 1530 / 1622;
+    // The Player's disc runs under the status bar, so redraw its rings there
+    // (PlayerDisc in the demo: 330pt, centre (295, 135)pt; here at 2x, in crop px).
+    const disc = `<svg width="776" height="36" viewBox="0 0 776 36">
+      ${[[330, "#FFE1D0"], [300, "#AEBF92"], [248, "#CCDBB2"], [196, "#AEBF92"], [144, "#CCDBB2"], [62, "#F5EAD8"]]
+        .map(([r, c]) => `<circle cx="588" cy="206" r="${r}" fill="${c}"/>`).join("")}</svg>`;
+    const band = `<div class="band">${(s.band || "").includes("disc") ? disc : ""}${(s.band || "").includes("dim") ? '<div class="scrim"></div>' : ""}</div>`;
+    document.body.innerHTML = `
+      <div class="shot ${s.bg}">
+        <div class="rings" style="left:${s.rings.x - s.rings.r}px; top:${s.rings.y - s.rings.r}px;
+             width:${2 * s.rings.r}px; height:${2 * s.rings.r}px"></div>
+        <div class="caption"><h1>${s.h}</h1><p>${s.p}</p></div>
+        <div class="screen" style="--s:${scale}">
+          <div class="inner"><img src="img/${s.img}.png">${band}<div class="homebar"></div></div>
+        </div>
+      </div>`;
+  }
+</script>
+</body>
+</html>
