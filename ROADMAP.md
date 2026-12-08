@@ -2,6 +2,71 @@
 
 Ideas for future versions. None of these are committed. They're here to pick from.
 
+## Apple features (from the Apple developer event, 2026-12-04)
+
+Suggested at the event: let Apple's on-device AI tag songs, let people ask for a
+mix in plain words, control the app with Siri, and add Apple Music. Checked
+against Apple's docs on 2026-12-08.
+
+### Suggested tags (iOS 27)
+
+Two layers, both on the device, both only *suggest*: tags are written into the
+user's files, so nothing is saved until the user taps to accept.
+
+1. **Music Understanding** (new in iOS 27). Analyses the audio itself:
+   tempo (BPM), pace (energy over time), loudness, key, structure, and how
+   active vocals, drums, bass and other instruments are. Turns into
+   suggestions like "slow" / "fast", "calm" / "high energy", "instrumental"
+   (no vocal activity), "quiet" / "loud". Apple's docs list no device limit
+   beyond iOS 27, so it should run on iPhones without Apple Intelligence; check
+   on the iPhone 12 mini.
+2. **Foundation Models** (Apple Intelligence iPhones only: iPhone 15 Pro and
+   later, supported regions). The on-device model gets the title, artist,
+   album, the audio results from layer 1, and the user's own tag list, and
+   returns suggestions through guided generation (`@Generable`), limited to
+   the user's existing tags plus at most one new one. It knows little about
+   obscure songs, so the audio results matter more than its "memory".
+
+UI: a "Suggest tags" button on the Tag screen for the playing song, and
+"Suggest tags for untagged songs" in Settings with a review list. Analysis
+takes a few seconds per song: run it in the background and cache results per
+file.
+
+### Ask for a mix (Foundation Models)
+
+A text box on the Mix tab: "something calm for studying, no Hindi". The model
+picks Only / Any / No tags from the user's tag list (guided generation with
+the list as the allowed values) and the app sets the faders, so the user sees
+exactly what it did and can adjust. This is a good fit for the small on-device
+model because it only maps words onto a known list. Hidden on iPhones without
+Apple Intelligence.
+
+### Siri and Shortcuts (App Intents)
+
+- **Works today (iOS 16+):** App Intents with App Shortcuts. "Play a mix"
+  (Only / Any / No tags as parameters), "Tag this song as …", "Shuffle my
+  library". Usable from Siri phrases, the Shortcuts app and the Action button.
+- **Siri AI (iOS 27.3+):** the same App Intents are what the new Siri uses to
+  act in apps, so "play my road trip songs without the explicit ones" would
+  work without extra code. Developer preview since 2026-11-03; App Store
+  submissions open in spring 2027 (Apple's wording). Build the intents now.
+- Flutter side: the intents are Swift in `ios/Runner`; `perform()` asks the
+  Dart side over a method channel (open the app when run), and the tag list
+  for the parameter picker comes from Dart the same way.
+
+### Order
+
+1. App Intents (ships now, testable on the iPhone 12 mini).
+2. Suggested tags with Music Understanding (iOS 27; 12 mini if it runs).
+3. Foundation Models: suggested tags and Ask for a mix (needs an Apple
+   Intelligence iPhone to test, so after the iPhone 16 Plus).
+4. Apple Music (below; the biggest change).
+
+Build notes: keep the deployment target at iOS 15 and guard the new code with
+`#if canImport(...)` and `if #available(iOS 27, *)`. The CI runner
+(`macos-latest`) needs an Xcode with the iOS 27 SDK; check that before the
+first build.
+
 ## The problem: most people don't have their own music
 
 v1 plays only local files (see `SPEC.md` → Source of Songs). That suits people who
@@ -44,6 +109,14 @@ way they do with local files. It also supports background and lock-screen playba
 
 - Tags stay local, keyed by the Apple Music song ID
 - No user limits or approval process: included with the Apple Developer membership
+- What it takes (checked 2026-12-08):
+  - turn on MusicKit for the App ID in the developer portal, make a new
+    provisioning profile and update the `IOS_PROFILE_BASE64` secret
+  - an `NSAppleMusicUsageDescription` string and the permission prompt
+  - a local tag store keyed by Apple Music ID and ISRC, the app's first
+    database, since streamed songs have no file to write tags into
+  - a second playback backend (`ApplicationMusicPlayer`) next to just_audio
+    in `QueuePlayer`
 - Downsides:
   - users need an Apple Music subscription
   - iOS-first (MusicKit for Android is more limited)
