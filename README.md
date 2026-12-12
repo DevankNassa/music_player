@@ -23,7 +23,10 @@ Supported formats: mp3, flac, wav, m4a, aac, ogg, opus.
   November 2026).
 - **Linux:** build and install from source with `./scripts/install-linux.sh`
   (see below).
-- **Android:** not on Google Play yet. Build from source (see below).
+- **Android:** not on Google Play yet. Download the APK from
+  [Releases](https://github.com/DevankNassa/music_player/releases/latest)
+  (your phone will ask you to allow installing from that app), or build it
+  from source (see below).
 
 ## Install on Linux
 
@@ -72,7 +75,8 @@ builds fall back to the debug signing key.
 
 - No MPRIS on Linux yet, so media keys and desktop media widgets don't control
   the app. `audio_service` has no Linux backend. Help welcome.
-- Android isn't on Google Play yet.
+- Android isn't on Google Play yet; the APK on the Releases page is the only
+  ready-made build.
 
 ## More
 
