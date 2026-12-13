@@ -100,7 +100,7 @@ Play Console → Create app (name, default language, App, Free):
 
 Developer portal (https://developer.apple.com/account):
 - [x] Identifiers → **+** → App IDs → App → Bundle ID (explicit)
-      `com.devanknassa.instantPlaylist`. No extra capabilities needed.
+      `com.devanknassa.instantPlaylist`. Capabilities added later: see section 7.
 - [x] Create a distribution certificate from Linux:
       ```sh
       mkdir -p ~/ios-signing && cd ~/ios-signing   # keep this folder private
@@ -170,3 +170,104 @@ Listing and submission:
 - [ ] Keep `~/ios-signing` and the Android keystore backed up. The Apple
       distribution certificate expires after 1 year; renew it and update the
       two `IOS_DIST_CERT_*` secrets and the profile.
+
+## 7. Next build: Apple features
+
+For Apple Music (MusicKit), tags in iCloud (CloudKit), Siri and Shortcuts
+(App Intents), Ask for a mix (Foundation Models) and suggested tags (Music
+Understanding). Plan: `ROADMAP.md`. Set up on 13 December 2026.
+
+Developer portal (https://developer.apple.com/account):
+- [x] iCloud container `iCloud.com.devanknassa.instantPlaylist` registered
+      (Identifiers → iCloud Containers). Container ids can never be deleted.
+- [x] App ID `com.devanknassa.instantPlaylist`: **iCloud** on with
+      *Include CloudKit support*, the container above assigned.
+- [x] App ID: **MusicKit** on (App Services tab). MusicKit needs no
+      entitlement in the app; the developer token comes from the App ID.
+- [x] **Siri left off.** That capability is only for SiriKit intents
+      (`INIntent`), which the app doesn't use. App Intents and App Shortcuts
+      (Siri phrases, Shortcuts app, Action button, the new Siri) work
+      without it and without `NSSiriUsageDescription`. Turn it on only if
+      SiriKit code is ever added.
+- [x] New App Store profile `Instant Playlist App Store MusicKit iCloud`
+      (expires 2027/10/28, includes the iCloud container), saved as
+      `~/ios-signing/Instant_Playlist_App_Store_MusicKit_iCloud.mobileprovision`.
+      Changing the App ID turned the old `Instant Playlist App Store`
+      profile *Invalid*; it can be deleted from the portal once the new one
+      works.
+- [ ] **Update the `IOS_PROFILE_BASE64` secret** (until then
+      `ios-release.yml` fails to sign, because the build now asks for iCloud):
+      ```sh
+      cd ~/ios-signing
+      # name the file: *.mobileprovision now matches three profiles
+      base64 -w0 Instant_Playlist_App_Store_MusicKit_iCloud.mobileprovision \
+        | gh secret set IOS_PROFILE_BASE64
+      ```
+
+In the app (`ios/Runner`):
+- [x] `NSAppleMusicUsageDescription` in `Info.plist` (shown when the user
+      first connects Apple Music).
+- [x] `Runner.entitlements` with iCloud → CloudKit and the container,
+      set as `CODE_SIGN_ENTITLEMENTS` for Debug, Release and Profile.
+      App Store exports always use the *Production* CloudKit environment.
+- [x] Checked, nothing to add: background audio (`UIBackgroundModes`
+      `audio`) is already on; Foundation Models, the file picker, App
+      Intents and a typed Ask for a mix need no permission or entitlement.
+- [ ] Push Notifications are not enabled. Only needed if the CloudKit code
+      uses subscriptions to hear about changes from other devices right away
+      (then turn on Push Notifications on the App ID, add `aps-environment`
+      and `remote-notification` background mode, and make a new profile).
+      Fetching changes on launch and on pull-to-refresh needs none of that.
+- [ ] Check `PrivacyInfo.xcprivacy` once the CloudKit and MusicKit code
+      exists: any new required-reason API (UserDefaults is already declared;
+      file timestamps, disk space, system boot time) needs its reason added.
+      CloudKit and MusicKit themselves aren't on the required-reason list.
+- [ ] Decide the minimum iOS version, or keep iOS 15 and gate features:
+      MusicKit playback (`ApplicationMusicPlayer`) iOS 15+, but queue
+      editing is better from iOS 16; App Intents iOS 16+; Foundation Models
+      iOS 26+ on Apple Intelligence iPhones; Music Understanding iOS 27+.
+      Gating means `#if canImport(...)` and `if #available` in Swift, and
+      hiding the buttons in Dart.
+- [ ] Check that the CI runner's Xcode has the iOS 27 SDK before the first
+      build with Music Understanding.
+
+Test on a device (TestFlight build):
+- [ ] Apple Music permission prompt shows the new text; the app still works
+      fully if the user says no or has no subscription.
+- [ ] Tags sync between two devices on the same Apple ID through CloudKit,
+      and come back after deleting and reinstalling.
+- [ ] Sideloaded builds (Plume Impactor, free Apple ID) can't get iCloud;
+      check the app still opens and falls back to local-only tags.
+- [ ] Music Understanding: whether it asks for any permission (Apple's docs
+      mention none), whether it runs on the iPhone 12 mini, and whether it
+      can analyse Apple Music songs at all. They're DRM-protected and can't
+      be opened as an `AVAsset`, so probably only local files.
+- [ ] Ask for a mix and Foundation Models tag suggestions on an Apple
+      Intelligence iPhone; hidden on the 12 mini.
+- [ ] App Shortcuts appear in the Shortcuts app and respond to Siri phrases
+      with Siri still off on the App ID.
+
+Before submitting:
+- [ ] CloudKit Console (https://icloud.developer.apple.com): **deploy the
+      schema from Development to Production**. Record types made by
+      TestFlight/debug builds exist only in Development until then, and the
+      App Store build fails to save tags.
+- [ ] App Store Connect → App Privacy: confirm *Data Not Collected* still
+      holds. Tags in the user's *private* CloudKit database and Apple Music
+      access through MusicKit stay with Apple and the user, not the
+      developer, so they shouldn't count as collected. Re-read Apple's
+      definitions before answering.
+- [ ] Privacy policy: add Apple Music and iCloud sections to
+      `docs/privacy-policy.md` and the hosted page
+      (`DevankNassa/portfolio`, `instant-playlist/privacy.html`).
+- [ ] Re-run the age rating questionnaire. Apple Music can play explicit
+      songs, but the user's own subscription and Screen Time limits apply.
+- [ ] App Review notes: Apple Music is optional and needs the reviewer's
+      own subscription; the app works fully with local files (demo songs
+      link above); Ask for a mix only shows on Apple Intelligence iPhones
+      (iPhone 15 Pro and later) with Apple Intelligence on.
+- [ ] Apple Music identity guidelines: use the official "Apple Music" badge
+      or wording where the Library and Player show Apple Music songs, and
+      don't change the mark.
+- [x] Export compliance: no change. `ITSAppUsesNonExemptEncryption = false`
+      still holds; CloudKit and MusicKit use Apple's own encryption.
