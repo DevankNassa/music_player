@@ -256,15 +256,20 @@ Before submitting:
       schema from Development to Production**. Record types made by
       TestFlight/debug builds exist only in Development until then, and the
       App Store build fails to save tags.
-- [ ] App Store Connect → App Privacy: confirm *Data Not Collected* still
-      holds. Tags in the user's *private* CloudKit database and Apple Music
+- [x] App Store Connect → App Privacy: confirm *Data Not Collected* still
+      holds (checked 13 December 2026, no change needed). Tags in the user's *private* CloudKit database and Apple Music
       access through MusicKit stay with Apple and the user, not the
       developer, so they shouldn't count as collected. Re-read Apple's
       definitions before answering.
-- [ ] Privacy policy: add Apple Music and iCloud sections to
-      `docs/privacy-policy.md` and the hosted page
-      (`DevankNassa/portfolio`, `instant-playlist/privacy.html`).
-- [ ] Re-run the age rating questionnaire. Apple Music can play explicit
+- [x] Privacy policy: Apple Music, iCloud and on-device sections added to
+      `docs/privacy-policy.md` (13 December 2026).
+- [ ] Copy them to the hosted page (`DevankNassa/portfolio`,
+      `instant-playlist/privacy.html`) when the version with these
+      features is released, not before.
+- [ ] Re-run the age rating questionnaire (App Information → Age Ratings;
+      only editable once the new version is in *Prepare for Submission*).
+      Two new questions are still unanswered: *Shared Location* → No, and
+      the Dating one → No. Required by 15 January 2027 anyway. Apple Music can play explicit
       songs, but the user's own subscription and Screen Time limits apply.
 - [ ] App Review notes: Apple Music is optional and needs the reviewer's
       own subscription; the app works fully with local files (demo songs

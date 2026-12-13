@@ -4,16 +4,19 @@ title: Privacy Policy
 
 # Privacy Policy
 
-_Last updated: 26 October 2026_
+_Last updated: 13 December 2026_
 
 Instant Playlist ("the app") is a music player for audio files you already
-have on your device. This policy explains what the app does with your data.
+have on your device, and, if you connect it, for songs from Apple Music. This
+policy explains what the app does with your data.
 
 ## Data we collect
 
-**None.** The app does not collect, store, transmit, or share any personal
-data or usage data. It has no accounts, no analytics, no advertising, and no
-tracking, and it does not connect to any server.
+**None.** The developer does not collect, receive, or share any personal
+data or usage data. The app has no accounts of its own, no analytics, no
+advertising, and no tracking, and it does not connect to any server run by
+the developer. The only services it talks to are Apple's, and only for the
+optional features below.
 
 ## Data on your device
 
@@ -25,10 +28,39 @@ tracking, and it does not connect to any server.
   library is still there the next time you open it. This is stored only on
   your device and is removed when you uninstall the app.
 
+## Apple Music (optional)
+
+If you choose to connect Apple Music, iOS asks for your permission first.
+The app then uses Apple's MusicKit to show and play songs from your Apple
+Music library and subscription. This goes directly between your device and
+Apple, under your own Apple Account; the developer never sees your library,
+what you play, or your account details. Tags you give Apple Music songs are
+saved by the app (see iCloud below), keyed by the song's Apple Music ID and
+its standard recording code (ISRC), not inside Apple Music. You can turn
+access off at any time in Settings → Privacy & Security → Media & Apple
+Music.
+
+## iCloud (optional)
+
+If you're signed in to iCloud, the app keeps your tags in your own
+**private** iCloud database, so they sync between your devices and come back
+after a reinstall. Apple stores this data under your Apple Account; the
+developer cannot read it. To stop syncing, turn off iCloud for Instant
+Playlist in Settings → [your name] → iCloud. Without iCloud, tags stay on
+your device only.
+
+## On-device features
+
+Suggested tags, which look at a song's tempo, energy and instruments, and
+"Ask for a mix", which turns a sentence into a mix, run entirely on your
+device using Apple's built-in models. Your songs and what you type are not
+sent anywhere.
+
 ## Permissions
 
 - **Music and audio (Android) / chosen folders (iOS):** to find and play
   your songs and to save tags into them.
+- **Apple Music (iOS, optional):** to play and tag songs from Apple Music.
 - **Notifications and background playback:** to keep playing music and show
   playback controls when the app isn't on screen.
 
