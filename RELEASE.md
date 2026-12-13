@@ -197,7 +197,7 @@ Developer portal (https://developer.apple.com/account):
       Changing the App ID turned the old `Instant Playlist App Store`
       profile *Invalid*; it can be deleted from the portal once the new one
       works.
-- [ ] **Update the `IOS_PROFILE_BASE64` secret** (until then
+- [x] **Update the `IOS_PROFILE_BASE64` secret** (done 13 December 2026) (until then
       `ios-release.yml` fails to sign, because the build now asks for iCloud):
       ```sh
       cd ~/ios-signing
