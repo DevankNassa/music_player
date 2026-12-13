@@ -243,11 +243,12 @@ Test on a device (TestFlight build):
 - [ ] Sideloaded builds (Plume Impactor, free Apple ID) can't get iCloud;
       check the app still opens and falls back to local-only tags.
 - [ ] Music Understanding: whether it asks for any permission (Apple's docs
-      mention none), whether it runs on the iPhone 12 mini, and whether it
+      mention none), how fast it is on the iPhone 17, and whether it
       can analyse Apple Music songs at all. They're DRM-protected and can't
       be opened as an `AVAsset`, so probably only local files.
-- [ ] Ask for a mix and Foundation Models tag suggestions on an Apple
-      Intelligence iPhone; hidden on the 12 mini.
+- [ ] Ask for a mix and Foundation Models tag suggestions on the
+      iPhone 17 (Apple Intelligence on), and the "Requires Apple
+      Intelligence" label when Apple Intelligence is turned off in Settings.
 - [ ] App Shortcuts appear in the Shortcuts app and respond to Siri phrases
       with Siri still off on the App ID.
 
