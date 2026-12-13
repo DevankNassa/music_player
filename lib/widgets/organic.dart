@@ -474,3 +474,29 @@ class SectionHeader extends StatelessWidget {
     );
   }
 }
+
+/// The small "Apple Music" label next to an Apple Music song's artist.
+class AppleMusicMark extends StatelessWidget {
+  final Color? color;
+
+  const AppleMusicMark({super.key, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    final fg = color ?? c.accent700;
+    return Padding(
+      padding: const EdgeInsets.only(right: 4),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.music_note_rounded, size: 12, color: fg),
+          Text(
+            'Apple Music',
+            style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: fg),
+          ),
+        ],
+      ),
+    );
+  }
+}

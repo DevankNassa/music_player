@@ -13,8 +13,21 @@ import UniformTypeIdentifiers
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
-    if let registrar = engineBridge.pluginRegistry.registrar(forPlugin: "MusicFolderAccess") {
+    let registry = engineBridge.pluginRegistry
+    if let registrar = registry.registrar(forPlugin: "MusicFolderAccess") {
       MusicFolderAccess.register(with: registrar)
+    }
+    if let registrar = registry.registrar(forPlugin: "AppleMusicBridge") {
+      AppleMusicBridge.register(with: registrar)
+    }
+    if let registrar = registry.registrar(forPlugin: "CloudTags") {
+      CloudTags.register(with: registrar)
+    }
+    if let registrar = registry.registrar(forPlugin: "Intelligence") {
+      Intelligence.register(with: registrar)
+    }
+    if let registrar = registry.registrar(forPlugin: "SiriBridge") {
+      SiriBridge.register(with: registrar)
     }
   }
 }

@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -8,15 +6,18 @@ import '../models/filter_switch.dart';
 import '../models/song.dart';
 import '../state/filtering.dart';
 import '../state/library_store.dart';
+import '../state/mix_state.dart';
 import '../state/queue_player.dart';
+import '../state/saved_mixes.dart';
 import '../theme/organic.dart';
+import '../widgets/ask_for_mix.dart';
 import '../widgets/now_playing_bar.dart';
-
-const _switchCount = 6;
+import '../widgets/save_mix_sheet.dart';
 
 /// The Mix tab: the six filter switches as a switchboard of three-position
 /// faders (ONLY / ANY / NO), the active filters read back as a sentence, and
-/// the matching songs.
+/// the matching songs. The faders live in [MixState], so Siri, "Ask for a
+/// mix" and saved mixes can set them too.
 class FilterSwitchesScreen extends StatefulWidget {
   const FilterSwitchesScreen({super.key});
 
@@ -25,74 +26,35 @@ class FilterSwitchesScreen extends StatefulWidget {
 }
 
 class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
-  final List<FilterSwitch> _switches = List.generate(_switchCount, (_) => FilterSwitch());
   bool _resultsExpanded = false;
-  StreamSubscription<String>? _tagDeleted;
 
   /// The results last handed to the player, so it only hears about changes.
   List<String> _sentMatches = [];
 
-  @override
-  void initState() {
-    super.initState();
-    // A tag deleted in Settings → Pinned tags frees its fader.
-    _tagDeleted = context.read<LibraryStore>().tagDeleted.listen((tag) {
-      final sw = _switches.where((s) => s.tag == tag).toList();
-      if (sw.isEmpty || !mounted) return;
-      setState(() {
-        for (final s in sw) {
-          s.tag = null;
-          s.position = SwitchPosition.neutral;
-        }
-      });
-    });
+  void _toggleTag(MixState mix, String tag) {
+    if (mix.toggleTag(tag)) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('All 6 faders are in use. Long-press one to free it.')),
+    );
   }
 
-  @override
-  void dispose() {
-    _tagDeleted?.cancel();
-    super.dispose();
+  Future<void> _save(MixState mix) async {
+    final savedMixes = context.read<SavedMixes>();
+    final name = await showSaveMixSheet(context, suggested: mix.loadedName ?? _suggestName(mix));
+    if (name == null || !mounted) return;
+    savedMixes.save(name, mix.faders);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('Saved “$name”. Siri can play it too.')),
+    );
   }
 
-  /// Patches [tag] into the first free fader, or frees its fader if it's
-  /// already patched.
-  void _toggleTag(String tag) {
-    final assignedIndex = _switches.indexWhere((s) => s.tag == tag);
-    if (assignedIndex != -1) {
-      setState(() {
-        _switches[assignedIndex].tag = null;
-        _switches[assignedIndex].position = SwitchPosition.neutral;
-      });
-      return;
-    }
-    final emptyIndex = _switches.indexWhere((s) => s.tag == null);
-    if (emptyIndex == -1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('All 6 faders are in use. Long-press one to free it.')),
-      );
-      return;
-    }
-    setState(() => _switches[emptyIndex].tag = tag);
-  }
-
-  /// Frees every fader, back to an empty switchboard.
-  void _reset() => setState(() {
-    for (final sw in _switches) {
-      sw.tag = null;
-      sw.position = SwitchPosition.neutral;
-    }
-  });
-
-  void _setPosition(FilterSwitch sw, SwitchPosition position) =>
-      setState(() => sw.position = position);
-
-  /// Tapping a tag in the sentence steps it any → only → never → any.
-  void _cycle(FilterSwitch sw) {
-    _setPosition(sw, switch (sw.position) {
-      SwitchPosition.neutral => SwitchPosition.require,
-      SwitchPosition.require => SwitchPosition.exclude,
-      SwitchPosition.exclude => SwitchPosition.neutral,
-    });
+  /// "Road trip": the first Only (or Any) tag, capitalised.
+  static String _suggestName(MixState mix) {
+    final faders = mix.faders;
+    final first = faders.where((f) => f.position == SwitchPosition.require).firstOrNull ??
+        faders.where((f) => f.position == SwitchPosition.neutral).firstOrNull;
+    final tag = first?.tag ?? '';
+    return tag.isEmpty ? '' : tag[0].toUpperCase() + tag.substring(1);
   }
 
   @override
@@ -100,7 +62,9 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     final c = Organic.of(context);
     final libraryStore = context.watch<LibraryStore>();
     final queuePlayer = context.watch<QueuePlayer>();
-    final matches = applyFilters(libraryStore.songs, _switches);
+    final mix = context.watch<MixState>();
+    final switches = mix.switches;
+    final matches = applyFilters(libraryStore.songs, switches);
     // A playing Mix queue follows the results: fader moves, Reset, tags
     // edited on other tabs. The player ignores this for Library queues.
     final paths = [for (final s in matches) s.filePath];
@@ -109,12 +73,13 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
       queuePlayer.updateMixQueue(matches);
     }
     final allTags = libraryStore.allTags.toList()..sort();
-    final unassigned = allTags.where((t) => !_switches.any((s) => s.tag == t)).toList();
-    final slotsLeft = _switches.where((s) => s.tag == null).length;
+    final unassigned = allTags.where((t) => !switches.any((s) => s.tag == t)).toList();
+    final slotsLeft = mix.freeCount;
 
     return SafeArea(
       bottom: false,
       child: ListView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: EdgeInsets.only(
           bottom: queuePlayer.currentSong == null ? 24 : NowPlayingBar.dockClearance + 12,
         ),
@@ -125,25 +90,26 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
               children: [
                 Expanded(child: Text('Mix', style: Organic.headingStyle(30))),
                 TextButton.icon(
-                  onPressed: slotsLeft == _switchCount ? null : _reset,
+                  onPressed: mix.isEmpty ? null : mix.reset,
                   icon: const Icon(Icons.restart_alt_rounded, size: 18),
                   label: const Text('Reset'),
                 ),
               ],
             ),
           ),
+          AskForMix(tags: allTags),
           Container(
             margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
             padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
             decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(32)),
             child: Row(
               children: [
-                for (final sw in _switches)
+                for (final sw in switches)
                   Expanded(
                     child: _Fader(
                       sw: sw,
-                      onChanged: (position) => _setPosition(sw, position),
-                      onClear: () => _toggleTag(sw.tag!),
+                      onChanged: (position) => mix.setPosition(sw, position),
+                      onClear: () => mix.toggleTag(sw.tag!),
                     ),
                   ),
               ],
@@ -151,21 +117,22 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-            child: _MixSentence(switches: _switches, onCycle: _cycle),
+            child: _MixSentence(switches: switches, onCycle: mix.cycle),
           ),
           _ResultsCard(
             matches: matches,
             queuePlayer: queuePlayer,
             expanded: _resultsExpanded,
             onToggle: () => setState(() => _resultsExpanded = !_resultsExpanded),
+            onSave: mix.isEmpty ? null : () => _save(mix),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
             child: Text(
               allTags.isEmpty
                   ? 'No tags yet. Tag some songs in the Tag tab first.'
-                  : 'Patch a tag into a free fader · $slotsLeft of $_switchCount free'
-                        '${slotsLeft < _switchCount ? ' · long-press a fader to free it' : ''}',
+                  : 'Patch a tag into a free fader · $slotsLeft of ${MixState.faderCount} free'
+                        '${slotsLeft < MixState.faderCount ? ' · long-press a fader to free it' : ''}',
               style: TextStyle(fontSize: 12, color: c.neutral700),
             ),
           ),
@@ -181,7 +148,7 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
                     shape: StadiumBorder(side: BorderSide(color: c.accent)),
                     clipBehavior: Clip.antiAlias,
                     child: InkWell(
-                      onTap: () => _toggleTag(tag),
+                      onTap: () => _toggleTag(mix, tag),
                       hoverColor: c.accent100,
                       child: Container(
                         height: 28,
@@ -387,11 +354,15 @@ class _ResultsCard extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
 
+  /// Null while the faders are empty: there's nothing to save.
+  final VoidCallback? onSave;
+
   const _ResultsCard({
     required this.matches,
     required this.queuePlayer,
     required this.expanded,
     required this.onToggle,
+    required this.onSave,
   });
 
   @override
@@ -433,6 +404,13 @@ class _ResultsCard extends StatelessWidget {
                     ),
                   ),
                 ),
+                if (onSave != null)
+                  TextButton.icon(
+                    onPressed: onSave,
+                    icon: const Icon(Icons.favorite_border_rounded, size: 18),
+                    label: const Text('Save'),
+                  ),
+                const SizedBox(width: 4),
                 FilledButton(
                   onPressed: matches.isEmpty
                       ? null

@@ -58,7 +58,7 @@ class NowPlayingBar extends StatelessWidget {
                     ),
                     Text(
                       [
-                        if (song.artist != null) song.artist!,
+                        if (song.isAppleMusic) 'Apple Music' else if (song.artist != null) song.artist!,
                         formatDuration(queuePlayer.position),
                       ].join(' · '),
                       maxLines: 1,

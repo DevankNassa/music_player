@@ -11,10 +11,15 @@ import 'package:path_provider/path_provider.dart';
 import 'package:provider/provider.dart';
 
 import 'screens/home_screen.dart';
+import 'screens/setup_screen.dart';
 import 'services/library_service.dart';
 import 'services/media_notification_handler.dart';
+import 'state/apple_music_store.dart';
 import 'state/library_store.dart';
+import 'state/mix_state.dart';
 import 'state/queue_player.dart';
+import 'state/saved_mixes.dart';
+import 'state/siri_controller.dart';
 import 'state/tag_pad_settings.dart';
 import 'state/theme_settings.dart';
 import 'theme/organic.dart';
@@ -59,17 +64,41 @@ Future<void> main() async {
   for (final folder in await LibraryService.restoreFolders()) {
     unawaited(libraryStore.addFolder(folder));
   }
-  AppLifecycleListener(onResume: libraryStore.rescanFolders);
+  final appleMusic = AppleMusicStore(libraryStore);
+  unawaited(appleMusic.load());
+  AppLifecycleListener(
+    onResume: () {
+      libraryStore.rescanFolders();
+      // Access may have been changed in Settings, or tags edited on
+      // another device.
+      if (appleMusic.isConnected || appleMusic.isDenied) appleMusic.refresh();
+    },
+  );
   final tagPadSettings = TagPadSettings();
   await tagPadSettings.load();
   final themeSettings = ThemeSettings();
   await themeSettings.load();
+  final savedMixes = SavedMixes();
+  await savedMixes.load();
+  final mixState = MixState(library: libraryStore);
+  unawaited(
+    SiriController(
+      library: libraryStore,
+      player: queuePlayer,
+      mix: mixState,
+      savedMixes: savedMixes,
+    ).start(),
+  );
   runApp(
     InstantPlaylistApp(
       queuePlayer: queuePlayer,
       libraryStore: libraryStore,
       tagPadSettings: tagPadSettings,
       themeSettings: themeSettings,
+      mixState: mixState,
+      savedMixes: savedMixes,
+      appleMusic: appleMusic,
+      showSetup: !await SetupScreen.isDone(),
     ),
   );
 }
@@ -79,6 +108,12 @@ class InstantPlaylistApp extends StatelessWidget {
   final LibraryStore? libraryStore;
   final TagPadSettings? tagPadSettings;
   final ThemeSettings? themeSettings;
+  final MixState? mixState;
+  final SavedMixes? savedMixes;
+  final AppleMusicStore? appleMusic;
+
+  /// First run: the setup screens come before the tabs.
+  final bool showSetup;
 
   const InstantPlaylistApp({
     super.key,
@@ -86,6 +121,10 @@ class InstantPlaylistApp extends StatelessWidget {
     this.libraryStore,
     this.tagPadSettings,
     this.themeSettings,
+    this.mixState,
+    this.savedMixes,
+    this.appleMusic,
+    this.showSetup = false,
   });
 
   @override
@@ -108,6 +147,18 @@ class InstantPlaylistApp extends StatelessWidget {
           ChangeNotifierProvider.value(value: themeSettings!)
         else
           ChangeNotifierProvider(create: (_) => ThemeSettings()),
+        if (mixState != null)
+          ChangeNotifierProvider.value(value: mixState!)
+        else
+          ChangeNotifierProvider(create: (c) => MixState(library: c.read<LibraryStore>())),
+        if (savedMixes != null)
+          ChangeNotifierProvider.value(value: savedMixes!)
+        else
+          ChangeNotifierProvider(create: (_) => SavedMixes()),
+        if (appleMusic != null)
+          ChangeNotifierProvider.value(value: appleMusic!)
+        else
+          ChangeNotifierProvider(create: (c) => AppleMusicStore(c.read<LibraryStore>())),
       ],
       child: Consumer<ThemeSettings>(
         builder: (context, theme, _) => MaterialApp(
@@ -123,7 +174,7 @@ class InstantPlaylistApp extends StatelessWidget {
             value: organicOverlayStyle(Organic.of(context)),
             child: child!,
           ),
-          home: const HomeScreen(),
+          home: showSetup ? const SetupScreen() : const HomeScreen(),
         ),
       ),
     );

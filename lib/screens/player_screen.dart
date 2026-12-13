@@ -101,12 +101,20 @@ class PlayerScreen extends StatelessWidget {
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           Text(current.title, style: Organic.headingStyle(30, height: 1.1)),
-                          if (current.artist != null)
+                          if (current.artist != null || current.isAppleMusic)
                             Padding(
                               padding: const EdgeInsets.only(top: 4),
-                              child: Text(
-                                current.artist!,
-                                style: TextStyle(fontSize: 15, color: c.neutral700),
+                              child: Row(
+                                children: [
+                                  if (current.isAppleMusic) const AppleMusicMark(),
+                                  if (current.artist != null)
+                                    Flexible(
+                                      child: Text(
+                                        current.artist!,
+                                        style: TextStyle(fontSize: 15, color: c.neutral700),
+                                      ),
+                                    ),
+                                ],
                               ),
                             ),
                           const SizedBox(height: 20),
@@ -119,6 +127,7 @@ class PlayerScreen extends StatelessWidget {
                     ),
                     _TagsCard(
                       tags: tags,
+                      note: current.isAppleMusic ? 'Kept in iCloud' : null,
                       onRemove: (tag) => saveTags(context, current, {...current.tags}..remove(tag)),
                       onAdd: () => _showAddTagSheet(context, current),
                     ),
@@ -138,7 +147,10 @@ class _TagsCard extends StatelessWidget {
   final ValueChanged<String> onRemove;
   final VoidCallback onAdd;
 
-  const _TagsCard({required this.tags, required this.onRemove, required this.onAdd});
+  /// Where the tags live, when it's not the song file.
+  final String? note;
+
+  const _TagsCard({required this.tags, required this.onRemove, required this.onAdd, this.note});
 
   @override
   Widget build(BuildContext context) {
@@ -153,7 +165,21 @@ class _TagsCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(child: Text('Tags', style: Organic.headingStyle(18))),
+              Expanded(
+                child: Text.rich(
+                  TextSpan(
+                    text: 'Tags',
+                    style: Organic.headingStyle(18),
+                    children: [
+                      if (note != null)
+                        TextSpan(
+                          text: ' · $note',
+                          style: TextStyle(fontSize: 12, color: c.neutral700),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
               Text(
                 '${tags.length} on this song',
                 style: TextStyle(fontSize: 12, color: c.neutral700),

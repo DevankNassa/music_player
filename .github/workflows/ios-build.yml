@@ -12,6 +12,15 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Foundation Models needs the iOS 26 SDK and Music Understanding the
+      # iOS 27 SDK; without them those features build as "unavailable".
+      - name: Use the newest Xcode
+        run: |
+          XCODE=$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -1)
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+          xcodebuild -showsdks | grep -i iphoneos
+
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: 3.47.7

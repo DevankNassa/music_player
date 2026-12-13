@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
+import '../services/apple_services.dart';
 
 /// Where the playing queue came from. Only a Mix queue follows the faders.
 enum QueueSource { library, mix }
@@ -12,9 +13,14 @@ enum QueueSource { library, mix }
 /// playback survives switching tabs, and so the Library, Quick Tag Mode and
 /// the Mix tab all reuse the same sequencing.
 ///
-/// The whole queue is handed to just_audio as one playlist, so the native
+/// A queue of files is handed to just_audio as one playlist, so the native
 /// player moves on to the next song by itself, even with the screen locked,
 /// instead of waiting for the app to react to the end of each song.
+///
+/// A queue with Apple Music songs in it ("mixed") is played in runs: each
+/// run of files goes to just_audio and each run of Apple Music songs to
+/// MusicKit's player (AppleMusicService), and when a run ends the next one
+/// starts. Within a run the native player still advances by itself.
 class QueuePlayer extends ChangeNotifier {
   final AudioPlayer _player = AudioPlayer(maxSkipsOnError: 3);
   QueueSource? _source;
@@ -22,9 +28,33 @@ class QueuePlayer extends ChangeNotifier {
   /// Playlist edits are applied one at a time, in order.
   Future<void> _edits = Future.value();
 
+  // Mixed queues only.
+  bool _mixed = false;
+  List<Song> _items = const [];
+
+  /// The run handed to the active backend, and the playing song's place in it.
+  List<Song> _run = const [];
+  int _runIndex = 0;
+  bool _runIsAppleMusic = false;
+  AppleMusicPlayback? _am;
+
+  /// The song the queue expects to be playing; a backend moving to any
+  /// other song (an old entry after the Mix changed) is corrected.
+  String? _expected;
+  bool _runEnded = false;
+  StreamSubscription<AppleMusicPlayback>? _amEvents;
+
   QueuePlayer() {
-    _player.playerStateStream.listen((_) => notifyListeners(), onError: (_) {});
-    _player.currentIndexStream.listen((_) => notifyListeners());
+    _player.playerStateStream.listen((state) {
+      if (_mixed && !_runIsAppleMusic && state.processingState == ProcessingState.completed) {
+        _onRunEnded();
+      }
+      notifyListeners();
+    }, onError: (_) {});
+    _player.currentIndexStream.listen((index) {
+      if (_mixed && !_runIsAppleMusic && index != null) _onRunMoved(index);
+      notifyListeners();
+    });
     _player.sequenceStream.listen((_) => notifyListeners());
     _player.durationStream.listen((_) => notifyListeners());
     _player.positionStream.listen((_) => notifyListeners());
@@ -33,22 +63,38 @@ class QueuePlayer extends ChangeNotifier {
   List<IndexedAudioSource> get _sequence => _player.sequence;
 
   Song? get currentSong {
+    if (_mixed) return _run.isEmpty ? null : _run[_runIndex.clamp(0, _run.length - 1)];
     final index = _player.currentIndex;
     if (index == null || index >= _sequence.length) return null;
     return _sequence[index].tag as Song?;
   }
 
   /// The songs queued, in play order.
-  List<Song> get queue => [for (final s in _sequence) s.tag as Song];
+  List<Song> get queue => _mixed ? _items : [for (final s in _sequence) s.tag as Song];
 
   QueueSource? get source => _source;
-  bool get isPlaying => _player.playing && _player.processingState != ProcessingState.completed;
-  bool get hasNext => _player.hasNext;
-  bool get hasPrevious => _player.hasPrevious;
-  Duration get position => _player.position;
-  Duration get duration => _player.duration ?? Duration.zero;
-  int get queueIndex => _player.currentIndex ?? 0;
-  int get queueLength => _sequence.length;
+
+  bool get _onAppleMusic => _mixed && _runIsAppleMusic;
+
+  /// Where the playing song is in [queue]; -1 if the Mix dropped it.
+  int get _mixedIndex {
+    final current = currentSong;
+    return current == null ? -1 : _items.indexWhere((s) => s.filePath == current.filePath);
+  }
+
+  bool get isPlaying {
+    if (_onAppleMusic) return (_am?.playing ?? false) && !_runEnded;
+    if (_mixed && _runEnded) return false;
+    return _player.playing && _player.processingState != ProcessingState.completed;
+  }
+
+  bool get hasNext => _mixed ? _mixedIndex + 1 < _items.length : _player.hasNext;
+  bool get hasPrevious => _mixed ? _mixedIndex > 0 : _player.hasPrevious;
+  Duration get position => _onAppleMusic ? (_am?.position ?? Duration.zero) : _player.position;
+  Duration get duration =>
+      _onAppleMusic ? (_am?.duration ?? Duration.zero) : _player.duration ?? Duration.zero;
+  int get queueIndex => _mixed ? _mixedIndex.clamp(0, _items.length) : _player.currentIndex ?? 0;
+  int get queueLength => _mixed ? _items.length : _sequence.length;
 
   /// How far through the current song, 0..1 (0 until the duration is known).
   double get progress {
@@ -57,7 +103,8 @@ class QueuePlayer extends ChangeNotifier {
     return (position.inMilliseconds / d.inMilliseconds).clamp(0.0, 1.0);
   }
 
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> seek(Duration position) =>
+      _onAppleMusic ? AppleMusicService.seek(position) : _player.seek(position);
 
   Future<void> setQueue(
     List<Song> queue, {
@@ -66,6 +113,18 @@ class QueuePlayer extends ChangeNotifier {
   }) async {
     if (queue.isEmpty) return;
     _source = source;
+    if (queue.any((s) => s.isAppleMusic)) {
+      _mixed = true;
+      _items = List.unmodifiable(queue);
+      await _edit(() => _playFrom(startIndex.clamp(0, queue.length - 1)));
+      return;
+    }
+    if (_mixed) {
+      _mixed = false;
+      _items = const [];
+      _run = const [];
+      if (_runIsAppleMusic) unawaited(AppleMusicService.stop());
+    }
     await _edit(() async {
       await _player.setAudioSources([
         for (final song in queue) _sourceFor(song),
@@ -79,9 +138,11 @@ class QueuePlayer extends ChangeNotifier {
   /// not, it finishes and [matches] plays from the top. Either way the
   /// playing song isn't interrupted.
   Future<void> updateMixQueue(List<Song> matches) => _edit(() async {
-    final index = _player.currentIndex;
     final current = currentSong;
-    if (_source != QueueSource.mix || index == null || current == null) return;
+    if (_source != QueueSource.mix || current == null) return;
+    if (_mixed || matches.any((s) => s.isAppleMusic)) return _updateMixedQueue(current, matches);
+    final index = _player.currentIndex;
+    if (index == null) return;
 
     final at = matches.indexWhere((s) => s.filePath == current.filePath);
     final before = at == -1 ? <Song>[] : matches.sublist(0, at);
@@ -107,6 +168,11 @@ class QueuePlayer extends ChangeNotifier {
 
   Future<void> play() async {
     if (currentSong == null || isPlaying) return;
+    if (_mixed) {
+      // After the last song, start it again.
+      if (_runEnded) return _edit(() => _playFrom(_mixedIndex.clamp(0, _items.length - 1)));
+      if (_runIsAppleMusic) return AppleMusicService.resume();
+    }
     // At the end of the queue, play the last song again from the start.
     if (_player.processingState == ProcessingState.completed) {
       await _player.seek(Duration.zero, index: _player.currentIndex);
@@ -114,14 +180,143 @@ class QueuePlayer extends ChangeNotifier {
     _start();
   }
 
-  Future<void> pause() => _player.pause();
+  Future<void> pause() => _onAppleMusic ? AppleMusicService.pause() : _player.pause();
 
   Future<void> next() async {
-    if (hasNext) await _player.seekToNext();
+    if (!hasNext) return;
+    if (_mixed) return _edit(() => _jumpTo(_mixedIndex + 1));
+    await _player.seekToNext();
   }
 
   Future<void> previous() async {
-    if (hasPrevious) await _player.seekToPrevious();
+    if (!hasPrevious) return;
+    if (_mixed) return _edit(() => _jumpTo(_mixedIndex - 1));
+    await _player.seekToPrevious();
+  }
+
+  // --- Mixed queues --------------------------------------------------------
+
+  /// Plays [_items] from [index]: the run of same-source songs starting
+  /// there goes to its backend.
+  Future<void> _playFrom(int index) async {
+    var end = index;
+    final appleMusic = _items[index].isAppleMusic;
+    while (end < _items.length && _items[end].isAppleMusic == appleMusic) {
+      end++;
+    }
+    final run = _items.sublist(index, end);
+    final wasAppleMusic = _runIsAppleMusic && _run.isNotEmpty;
+    _run = run;
+    _runIndex = 0;
+    _runIsAppleMusic = appleMusic;
+    _runEnded = false;
+    _expected = run.first.filePath;
+    if (appleMusic) {
+      _am = null;
+      await _player.pause();
+      _amEvents ??= AppleMusicService.events.listen(_onAppleMusicEvent);
+      await AppleMusicService.play([for (final s in run) s.appleMusicId!]);
+    } else {
+      if (wasAppleMusic) await AppleMusicService.stop();
+      await _player.setAudioSources([for (final s in run) _sourceFor(s)]);
+      _start();
+    }
+    notifyListeners();
+  }
+
+  /// Moves to [_items][index]: within the playing run if it's the next or
+  /// previous song there, otherwise by starting its run.
+  Future<void> _jumpTo(int index) async {
+    if (index < 0 || index >= _items.length) return;
+    final target = _items[index];
+    final inRun = _run.indexWhere((s) => s.filePath == target.filePath);
+    if (!_runEnded && (inRun == _runIndex + 1 || inRun == _runIndex - 1)) {
+      _expected = target.filePath;
+      final forward = inRun > _runIndex;
+      if (_runIsAppleMusic) {
+        await (forward ? AppleMusicService.next() : AppleMusicService.previous());
+      } else {
+        await (forward ? _player.seekToNext() : _player.seekToPrevious());
+      }
+      return;
+    }
+    await _playFrom(index);
+  }
+
+  void _onAppleMusicEvent(AppleMusicPlayback event) {
+    if (!_onAppleMusic) return;
+    _am = event;
+    if (event.index != _runIndex) _onRunMoved(event.index);
+    if (event.ended) _onRunEnded();
+    notifyListeners();
+  }
+
+  /// The backend moved to [runIndex] in its run. If that isn't the song the
+  /// queue has next (the Mix changed since the run started), play the right
+  /// one instead.
+  void _onRunMoved(int runIndex) {
+    if (runIndex < 0 || runIndex >= _run.length) return;
+    final song = _run[runIndex];
+    final before = currentSong;
+    _runIndex = runIndex;
+    if (song.filePath == _expected || before == null) {
+      _expected = song.filePath;
+      return;
+    }
+    final from = _items.indexWhere((s) => s.filePath == before.filePath);
+    final next = from + 1;
+    if (next < _items.length && _items[next].filePath == song.filePath) {
+      _expected = song.filePath;
+      return;
+    }
+    if (next < _items.length) {
+      _runIndex = _run.indexOf(before).clamp(0, _run.length - 1);
+      unawaited(_edit(() => _playFrom(next)));
+    } else {
+      _runIndex = _run.indexOf(before).clamp(0, _run.length - 1);
+      _runEnded = true;
+      unawaited(pause());
+    }
+  }
+
+  /// The playing run finished: start the next run, if there is one.
+  void _onRunEnded() {
+    if (_runEnded) return;
+    final next = _mixedIndex + 1;
+    if (next > 0 && next < _items.length) {
+      unawaited(_edit(() => _playFrom(next)));
+    } else if (next == 0 && _items.isNotEmpty) {
+      // The playing song had dropped out of the Mix: the results play
+      // from the top.
+      unawaited(_edit(() => _playFrom(0)));
+    } else {
+      _runEnded = true;
+      notifyListeners();
+    }
+  }
+
+  /// Like the file-only version: the queue becomes [matches] around the
+  /// playing song, or the song then [matches] if it dropped out.
+  Future<void> _updateMixedQueue(Song current, List<Song> matches) async {
+    final at = matches.indexWhere((s) => s.filePath == current.filePath);
+    final items = at == -1 ? [current, ...matches] : matches;
+    if (!_mixed) {
+      // A file queue that now needs Apple Music songs: keep the playing
+      // file going alone, and carry on through the new queue after it.
+      final index = _player.currentIndex ?? 0;
+      if (index + 1 < _sequence.length) {
+        await _player.removeAudioSourceRange(index + 1, _sequence.length);
+      }
+      if (index > 0) await _player.removeAudioSourceRange(0, index);
+      _mixed = true;
+      _run = [current];
+      _runIndex = 0;
+      _runIsAppleMusic = false;
+      _runEnded = false;
+      _expected = current.filePath;
+    }
+    _items = List.unmodifiable(items);
+    notifyListeners();
   }
 
   /// just_audio's play() only completes once playback stops, so it's never
@@ -138,6 +333,7 @@ class QueuePlayer extends ChangeNotifier {
 
   @override
   void dispose() {
+    _amEvents?.cancel();
     _player.dispose();
     super.dispose();
   }

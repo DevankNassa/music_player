@@ -220,20 +220,36 @@ In the app (`ios/Runner`):
       (then turn on Push Notifications on the App ID, add `aps-environment`
       and `remote-notification` background mode, and make a new profile).
       Fetching changes on launch and on pull-to-refresh needs none of that.
-- [ ] Check `PrivacyInfo.xcprivacy` once the CloudKit and MusicKit code
-      exists: any new required-reason API (UserDefaults is already declared;
-      file timestamps, disk space, system boot time) needs its reason added.
-      CloudKit and MusicKit themselves aren't on the required-reason list.
+- [x] `PrivacyInfo.xcprivacy` checked against the new Swift code (13
+      December 2026): the only required-reason API it adds is UserDefaults
+      (Siri's tag and mix names), already declared. CloudKit, MusicKit,
+      Foundation Models and Music Understanding aren't on the list.
 - [x] Minimum iOS stays 15.0 (decided 13 December 2026). Each feature
       checks for itself: MusicKit playback (`ApplicationMusicPlayer`) iOS
       15+, queue editing better from iOS 16; App Intents iOS 16+; Foundation
       Models iOS 26+ on Apple Intelligence iPhones; Music Understanding
       iOS 27+. Swift guards with `#if canImport(...)` and `if #available`.
-- [ ] Where a feature isn't available, show it greyed out with a short
-      label ("Requires Apple Intelligence", "Requires iOS 27"), as in the
-      mock-ups, instead of hiding it.
-- [ ] Check that the CI runner's Xcode has the iOS 27 SDK before the first
-      build with Music Understanding.
+- [x] Where a feature isn't available it shows greyed out with a short
+      label: Ask for a mix ("Requires Apple Intelligence…"), Settings ›
+      Suggested tags ("needs iOS 27"), Apple Music ("Needs iOS 16").
+- [ ] Both iOS workflows now switch to the newest Xcode on the runner and
+      print its SDKs. Check the log of the first build: without the iOS 26
+      SDK, Ask for a mix builds as unavailable; without iOS 27, so does
+      Music Understanding (`#if canImport`), and the app still builds.
+
+Built in version 1.1.0 (13 December 2026, from the design canvas):
+- Swift: `AppleMusicBridge.swift` (MusicKit library, playlists,
+  `ApplicationMusicPlayer`), `CloudTags.swift` (CloudKit), `Intelligence.swift`
+  (Foundation Models, Music Understanding), `AppIntents.swift` (Siri, App
+  Shortcuts, `SiriBridge` to Dart). None of it could be compiled locally;
+  the GitHub Actions build is the first compile.
+- Dart: first-run setup (5 steps), Settings › Apple Music / Suggested tags /
+  Saved mixes / Siri & Shortcuts, Library split into On this phone and Apple
+  Music, Apple Music mark on the Player and dock, Ask for a mix and Save on
+  the Mix tab, suggested tags on the Tag tab.
+- Siri's play intents open the app (`openAppWhenRun`), because playback
+  runs in Flutter. "Tag this song" doesn't, as the app is already running
+  while music plays. If that proves unreliable, open the app there too.
 
 Test on a device (TestFlight build):
 - [ ] Apple Music permission prompt shows the new text; the app still works
@@ -250,16 +266,28 @@ Test on a device (TestFlight build):
       iPhone 17 (Apple Intelligence on), and the "Requires Apple
       Intelligence" label when Apple Intelligence is turned off in Settings.
 - [ ] App Shortcuts appear in the Shortcuts app and respond to Siri phrases
-      with Siri still off on the App ID.
+      with Siri still off on the App ID: "Play road trip in Instant
+      Playlist" (saved mix), "Play chill songs in Instant Playlist" (tag),
+      "Tag this song in Instant Playlist", "Shuffle Instant Playlist".
+- [ ] A queue mixing files and Apple Music songs: playback passes from one
+      to the other, and the lock screen and Control Center controls follow
+      it (`audio_service` and `ApplicationMusicPlayer` both claim them).
+- [ ] First-run setup shows once on a fresh install, then never again.
 
 Before submitting:
 - [ ] CloudKit Console (https://icloud.developer.apple.com): **deploy the
       schema from Development to Production** before testing iCloud sync in
       TestFlight. TestFlight and App Store builds use *Production*, and
       Production can't create record types itself. With no Mac for debug
-      builds, create the record types (and indexes) by hand in the
-      Development schema once the CloudKit code defines them, then
-      *Deploy Schema Changes*.
+      builds, create them by hand in the Development schema, then *Deploy
+      Schema Changes*. What `CloudTags.swift` uses (private database,
+      custom zone `Tags`, which the app creates itself):
+      - Record type **`SongTags`**, fields: `key` String, `tags` String
+        (List), `modified` Date/Time.
+      - Indexes: `recordName` Queryable (lets the Console browse records).
+        The app reads with zone changes, so it needs no other index.
+      Until this is deployed, tags on Apple Music songs still save on the
+      phone, and the Apple Music page shows the iCloud error.
 - [x] App Store Connect → App Privacy: confirm *Data Not Collected* still
       holds (checked 13 December 2026, no change needed). Tags in the user's *private* CloudKit database and Apple Music
       access through MusicKit stay with Apple and the user, not the

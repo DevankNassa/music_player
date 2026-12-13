@@ -6,13 +6,16 @@ import 'package:provider/provider.dart';
 
 import '../models/song.dart';
 import '../services/library_service.dart';
+import '../state/apple_music_store.dart';
 import '../state/library_store.dart';
 import '../state/queue_player.dart';
 import '../theme/organic.dart';
 import '../widgets/folder_actions.dart';
 import '../widgets/now_playing_bar.dart';
 import '../widgets/organic.dart';
+import 'apple_music_screen.dart';
 import 'settings_screen.dart';
+import 'setup_screen.dart';
 
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({super.key});
@@ -24,6 +27,9 @@ class LibraryScreen extends StatefulWidget {
 class _LibraryScreenState extends State<LibraryScreen> {
   bool _loading = false;
   bool _searching = false;
+
+  /// Showing the Apple Music half of the library rather than the files.
+  bool _appleMusicSide = false;
   final _query = TextEditingController();
 
   @override
@@ -71,11 +77,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
     setState(() => _loading = false);
   }
 
+  void _openAppleMusic() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const AppleMusicScreen()));
+
   Future<void> _showAddSheet() async {
+    final appleMusic = context.read<AppleMusicStore>().isSupported;
     // iOS and Android hand back individually picked songs as throwaway
     // copies, so tags wouldn't reach the originals; a picked folder is
     // tagged in place.
-    if (Platform.isIOS || Platform.isAndroid) return _addFolder();
+    if (Platform.isAndroid || (Platform.isIOS && !appleMusic)) return _addFolder();
     final c = Organic.of(context);
     final choice = await showOrganicSheet<_AddChoice>(
       context: context,
@@ -96,16 +106,29 @@ class _LibraryScreenState extends State<LibraryScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          SheetRow(
-            padding: const EdgeInsets.all(12),
-            onTap: () => Navigator.of(context).pop(_AddChoice.files),
-            child: _AddOption(
-              icon: Icons.music_note_rounded,
-              background: c.accent200,
-              foreground: c.accent800,
-              title: 'Add individual songs',
+          if (Platform.isIOS)
+            SheetRow(
+              padding: const EdgeInsets.all(12),
+              onTap: () => Navigator.of(context).pop(_AddChoice.appleMusic),
+              child: _AddOption(
+                icon: Icons.music_note_rounded,
+                background: c.accent200,
+                foreground: c.accent800,
+                title: 'Apple Music',
+                subtitle: 'Your library and playlists',
+              ),
+            )
+          else
+            SheetRow(
+              padding: const EdgeInsets.all(12),
+              onTap: () => Navigator.of(context).pop(_AddChoice.files),
+              child: _AddOption(
+                icon: Icons.music_note_rounded,
+                background: c.accent200,
+                foreground: c.accent800,
+                title: 'Add individual songs',
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -113,6 +136,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
       await _addFolder();
     } else if (choice == _AddChoice.files) {
       await _addSongs();
+    } else if (choice == _AddChoice.appleMusic) {
+      _openAppleMusic();
     }
   }
 
@@ -120,7 +145,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final libraryStore = context.watch<LibraryStore>();
-    final library = libraryStore.songs;
+    final appleMusic = context.watch<AppleMusicStore>();
+    final split = libraryStore.appleMusicSongs.isNotEmpty && libraryStore.fileSongs.isNotEmpty;
+    final onAppleMusic = split ? _appleMusicSide : libraryStore.fileSongs.isEmpty;
+    final library = !split
+        ? libraryStore.songs
+        : onAppleMusic
+        ? libraryStore.appleMusicSongs
+        : libraryStore.fileSongs;
+    final untagged = library.where((s) => s.tags.isEmpty).length;
     final tagCount = libraryStore.allTags.length;
     final queuePlayer = context.watch<QueuePlayer>();
     final songs = _searching ? _matching(library, _query.text) : library;
@@ -206,17 +239,74 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
             ),
+          if (split && !_searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(
+                    value: false,
+                    label: Text('On this phone · ${libraryStore.fileSongs.length}'),
+                  ),
+                  ButtonSegment(
+                    value: true,
+                    label: Text('Apple Music · ${libraryStore.appleMusicSongs.length}'),
+                  ),
+                ],
+                selected: {_appleMusicSide},
+                onSelectionChanged: (v) => setState(() => _appleMusicSide = v.first),
+              ),
+            ),
+          if (library.isNotEmpty && !_searching && (split || onAppleMusic))
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+              child: Text(
+                [
+                  onAppleMusic
+                      ? 'Apple Music songs can’t be written to, so their tags are kept in the '
+                            'app${appleMusic.cloud.name == 'available' ? ' and synced with iCloud' : ''}.'
+                      : 'Tags are written into the song files on this phone.',
+                  if (untagged > 0) '$untagged of ${library.length} songs have no tags yet.',
+                ].join(' '),
+                style: TextStyle(fontSize: 12, color: c.neutral700),
+              ),
+            ),
           Expanded(
             child: library.isEmpty
                 ? Center(
                     child: _loading
                         ? const CircularProgressIndicator()
                         : EmptyState(
-                            title: 'Your library is empty',
-                            text: Platform.isIOS || Platform.isAndroid
-                                ? 'No songs yet. Tap + Add to choose your music\n'
-                                      'folder, e.g. your Syncthing folder.'
-                                : 'No songs yet. Tap + Add to add some.',
+                            title: 'No songs yet',
+                            text: 'Bring in the music you already have.',
+                            action: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                FilledButton.icon(
+                                  onPressed: _addFolder,
+                                  icon: const Icon(Icons.folder_open_rounded),
+                                  label: const Text('Add a folder'),
+                                ),
+                                if (appleMusic.isSupported) ...[
+                                  const SizedBox(height: 8),
+                                  OutlinedButton.icon(
+                                    onPressed: _openAppleMusic,
+                                    icon: const Icon(Icons.music_note_rounded),
+                                    label: const Text('Connect Apple Music'),
+                                  ),
+                                ],
+                                const SizedBox(height: 4),
+                                TextButton(
+                                  onPressed: () => Navigator.of(context).push(
+                                    MaterialPageRoute<void>(
+                                      builder: (_) => const SetupScreen(replay: true),
+                                    ),
+                                  ),
+                                  child: const Text('How does tagging work?'),
+                                ),
+                              ],
+                            ),
                           ),
                   )
                 : songs.isEmpty
@@ -329,6 +419,7 @@ class _SongRow extends StatelessWidget {
                         runSpacing: 4,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
+                          if (song.isAppleMusic) const AppleMusicMark(),
                           if (song.artist != null)
                             Padding(
                               padding: const EdgeInsets.only(right: 2),
@@ -410,4 +501,4 @@ class _AddOption extends StatelessWidget {
   }
 }
 
-enum _AddChoice { folder, files }
+enum _AddChoice { folder, files, appleMusic }

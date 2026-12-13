@@ -10,6 +10,7 @@ import '../theme/organic.dart';
 import '../widgets/disc.dart';
 import '../widgets/organic.dart';
 import '../widgets/seek_bar.dart';
+import '../widgets/suggested_tags_card.dart';
 import '../widgets/tag_actions.dart';
 
 /// Quick Tag mode, laid out for one thumb: the song being tagged is named at
@@ -89,6 +90,7 @@ class _QuickTagScreenState extends State<QuickTagScreen> {
               keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               slivers: [
                 const SliverPadding(padding: EdgeInsets.only(top: 2)),
+                SliverToBoxAdapter(child: SuggestedTagsCard(song: current)),
                 if (arranged.pinned.isNotEmpty) ...[
                   _padGrid([for (final tag in arranged.pinned) tile(tag)]),
                   SliverToBoxAdapter(
