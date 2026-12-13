@@ -253,9 +253,12 @@ Test on a device (TestFlight build):
 
 Before submitting:
 - [ ] CloudKit Console (https://icloud.developer.apple.com): **deploy the
-      schema from Development to Production**. Record types made by
-      TestFlight/debug builds exist only in Development until then, and the
-      App Store build fails to save tags.
+      schema from Development to Production** before testing iCloud sync in
+      TestFlight. TestFlight and App Store builds use *Production*, and
+      Production can't create record types itself. With no Mac for debug
+      builds, create the record types (and indexes) by hand in the
+      Development schema once the CloudKit code defines them, then
+      *Deploy Schema Changes*.
 - [x] App Store Connect → App Privacy: confirm *Data Not Collected* still
       holds (checked 13 December 2026, no change needed). Tags in the user's *private* CloudKit database and Apple Music
       access through MusicKit stay with Apple and the user, not the
