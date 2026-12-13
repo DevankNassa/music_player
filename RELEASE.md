@@ -232,10 +232,16 @@ In the app (`ios/Runner`):
 - [x] Where a feature isn't available it shows greyed out with a short
       label: Ask for a mix ("Requires Apple Intelligence…"), Settings ›
       Suggested tags ("needs iOS 27"), Apple Music ("Needs iOS 16").
-- [ ] Both iOS workflows now switch to the newest Xcode on the runner and
-      print its SDKs. Check the log of the first build: without the iOS 26
-      SDK, Ask for a mix builds as unavailable; without iOS 27, so does
-      Music Understanding (`#if canImport`), and the app still builds.
+- [x] Both iOS workflows switch to the newest Xcode on the runner and
+      print its SDKs. First build (1.1.0 build 6, 13 December 2026, run
+      49134786900): `macos-latest` had only **Xcode 26.6 / iOS 26.5 SDK**,
+      so Ask for a mix is in, but Music Understanding builds as
+      unavailable (Settings › Suggested tags says it needs iOS 27; the Tag
+      tab still suggests from Apple Intelligence).
+- [ ] Rebuild once GitHub's runner has Xcode 27 (or move to a
+      `macos-26`/newer image that has it): that turns Music Understanding
+      on, and Apple requires the iOS 27 SDK for uploads from April 2027
+      (altool warning 90725 on build 6).
 
 Built in version 1.1.0 (13 December 2026, from the design canvas):
 - Swift: `AppleMusicBridge.swift` (MusicKit library, playlists,
