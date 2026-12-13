@@ -161,9 +161,11 @@ Listing and submission:
 
 ## 6. After launch
 
-- [ ] Optional: product page header / search results art (iOS 27+). Header
-      is 3840×1646, no transparency. Upload via Asset Library, no new
-      version needed.
+- [x] Product page header / search results art (iOS 27+). Header
+      is 3840×1646, no transparency. Uploaded and approved in Asset Library
+      (11 December 2026), published on the 1.0.1 page on 13 December 2026
+      (`store/appstore/header-3840x1646.png`, `search-3840x2560.png`). Only
+      iPhones on iOS 27+ show them; older ones still show the screenshots.
 - [ ] Every update: bump `version:` in `pubspec.yaml`, build the `.aab`
       for Play, run `ios-release.yml` for iOS (the build number is set
       automatically there).
@@ -222,12 +224,14 @@ In the app (`ios/Runner`):
       exists: any new required-reason API (UserDefaults is already declared;
       file timestamps, disk space, system boot time) needs its reason added.
       CloudKit and MusicKit themselves aren't on the required-reason list.
-- [ ] Decide the minimum iOS version, or keep iOS 15 and gate features:
-      MusicKit playback (`ApplicationMusicPlayer`) iOS 15+, but queue
-      editing is better from iOS 16; App Intents iOS 16+; Foundation Models
-      iOS 26+ on Apple Intelligence iPhones; Music Understanding iOS 27+.
-      Gating means `#if canImport(...)` and `if #available` in Swift, and
-      hiding the buttons in Dart.
+- [x] Minimum iOS stays 15.0 (decided 13 December 2026). Each feature
+      checks for itself: MusicKit playback (`ApplicationMusicPlayer`) iOS
+      15+, queue editing better from iOS 16; App Intents iOS 16+; Foundation
+      Models iOS 26+ on Apple Intelligence iPhones; Music Understanding
+      iOS 27+. Swift guards with `#if canImport(...)` and `if #available`.
+- [ ] Where a feature isn't available, show it greyed out with a short
+      label ("Requires Apple Intelligence", "Requires iOS 27"), as in the
+      mock-ups, instead of hiding it.
 - [ ] Check that the CI runner's Xcode has the iOS 27 SDK before the first
       build with Music Understanding.
 
