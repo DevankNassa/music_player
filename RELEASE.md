@@ -238,10 +238,10 @@ In the app (`ios/Runner`):
       so Ask for a mix is in, but Music Understanding builds as
       unavailable (Settings › Suggested tags says it needs iOS 27; the Tag
       tab still suggests from Apple Intelligence).
-- [ ] Rebuild once GitHub's runner has Xcode 27 (or move to a
-      `macos-26`/newer image that has it): that turns Music Understanding
-      on, and Apple requires the iOS 27 SDK for uploads from April 2027
-      (altool warning 90725 on build 6).
+- [x] ITMS-90725 (Apple's email about build 6: iOS 27 SDK required for
+      uploads from April 2027): both iOS workflows now run on GitHub's
+      `xcode-27` runner (Xcode 27.x, iOS 27 SDK; `macos-latest` only has
+      Xcode 26). This also turns Music Understanding on.
 
 Built in version 1.1.0 (13 December 2026, from the design canvas):
 - Swift: `AppleMusicBridge.swift` (MusicKit library, playlists,
