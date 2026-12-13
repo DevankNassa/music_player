@@ -329,17 +329,23 @@ class _MixSentence extends StatelessWidget {
       );
     }
 
+    final hasIncludes = required.isNotEmpty || anyOf.isNotEmpty;
+
     return Text.rich(
       TextSpan(
         style: style,
         children: [
-          const TextSpan(text: 'Play songs tagged '),
-          if (required.isEmpty && anyOf.isEmpty) TextSpan(text: 'anything', style: muted),
-          for (final sw in required) chip(sw),
-          if (anyOf.isNotEmpty) TextSpan(text: required.isEmpty ? 'any of ' : ' and any of '),
-          for (final sw in anyOf) chip(sw),
-          const TextSpan(text: ' but never '),
-          if (excluded.isEmpty) TextSpan(text: 'nothing', style: muted),
+          if (!hasIncludes) ...[
+            const TextSpan(text: 'Play '),
+            TextSpan(text: 'every song', style: muted),
+            if (excluded.isNotEmpty) const TextSpan(text: ' except ones tagged '),
+          ] else ...[
+            const TextSpan(text: 'Play songs tagged '),
+            for (final sw in required) chip(sw),
+            if (anyOf.isNotEmpty) TextSpan(text: required.isEmpty ? 'any of ' : ' and any of '),
+            for (final sw in anyOf) chip(sw),
+            if (excluded.isNotEmpty) const TextSpan(text: ' but never '),
+          ],
           for (final sw in excluded) chip(sw),
           const TextSpan(text: '.'),
         ],

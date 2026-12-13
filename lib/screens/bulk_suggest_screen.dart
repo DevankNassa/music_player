@@ -56,7 +56,7 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
     for (final song in songs) {
       if (_stop || !mounted) break;
       try {
-        final r = await TagSuggester.suggest(song, library.allTags);
+        final r = await TagSuggester.suggest(song, library.allTags, library: library.songs);
         if (r.tags.isNotEmpty && mounted) _review.add((song: song, tags: r.tags));
       } on PlatformException {
         // Skip files iOS can't decode.

@@ -52,10 +52,11 @@ class _SuggestedTagsCardState extends State<SuggestedTagsCard> {
       if (mounted) setState(() {});
       return;
     }
-    final userTags = context.read<LibraryStore>().allTags;
+    final library = context.read<LibraryStore>();
+    final userTags = library.allTags;
     setState(() => _loading = true);
     try {
-      final r = await TagSuggester.suggest(song, userTags);
+      final r = await TagSuggester.suggest(song, userTags, library: library.songs);
       if (!mounted || widget.song.filePath != song.filePath) return;
       setState(() {
         _features = r.features;

@@ -113,4 +113,22 @@ void main() {
     expect(AppleMusicStore.tagKey(withIsrc), 'isrc:USAB1');
     expect(AppleMusicStore.tagKey(without), 'id:2');
   });
+
+  test('Model picks of an artist tag need the song to be by that artist', () {
+    List<String> pick({String? artist}) => suggestTags(
+      userTags: {'Drake', 'gym'},
+      onSong: {},
+      modelPicks: ['Drake', 'gym'],
+      title: 'Some Song',
+      artist: artist,
+      artists: {'drake', 'drake & future', 'the weeknd'},
+    ).map((t) => t.tag).toList();
+    expect(pick(artist: 'The Weeknd'), ['gym']);
+    expect(pick(artist: 'Drake & Future'), ['Drake', 'gym']);
+  });
+
+  test('A song with a little voice is not instrumental', () {
+    expect(soundWords(const SongFeatures(vocals: 0.05)), isNot(contains('instrumental')));
+    expect(soundWords(const SongFeatures(vocals: 0.0)), contains('instrumental'));
+  });
 }

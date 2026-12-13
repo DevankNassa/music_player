@@ -115,13 +115,14 @@ final class Intelligence: NSObject, FlutterPlugin {
       if let f = args["features"] as? [String: Any] {
         if let bpm = f["bpm"] as? Double { about += "\nTempo: \(Int(bpm)) bpm" }
         if let energy = f["energy"] as? Double { about += "\nEnergy (0 to 1): \(energy)" }
-        if let vocals = f["vocals"] as? Double { about += "\nShare with singing (0 to 1): \(vocals)" }
       }
       let json = try await respond(
         instructions: """
           You suggest tags for a song in a music app, choosing only from the user's own \
-          tags. Pick at most three that clearly fit what you know about the song. Pick none \
-          if you aren't sure.
+          tags. Pick at most two that clearly fit what you know about the song. Never pick a \
+          tag that names an artist, person or place unless the song's title or artist names \
+          it too. Never pick a tag about vocals or lyrics. Most of the time the right answer \
+          is none: pick none if you aren't sure.
           """,
         prompt: about,
         tags: tags,

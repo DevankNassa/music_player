@@ -12,6 +12,8 @@ final class AppleMusicBridge: NSObject, FlutterPlugin, FlutterStreamHandler {
 
   /// The ids last given to `play`, so events can say which one is playing.
   private var queueIds: [String] = []
+  /// The index last reported, kept when the playing entry can't be placed.
+  private var lastIndex = 0
   private var wasPlaying = false
   private var endedSent = false
 
@@ -172,6 +174,7 @@ final class AppleMusicBridge: NSObject, FlutterPlugin, FlutterStreamHandler {
         userInfo: [NSLocalizedDescriptionKey: "Those songs aren't in your Apple Music library"])
     }
     queueIds = songs.map { $0.id.rawValue }
+    lastIndex = 0
     let start = songs[min(max(index, 0), songs.count - 1)]
     let player = ApplicationMusicPlayer.shared
     player.queue = ApplicationMusicPlayer.Queue(for: songs, startingAt: start)
@@ -205,12 +208,31 @@ final class AppleMusicBridge: NSObject, FlutterPlugin, FlutterStreamHandler {
     timer = nil
   }
 
+  /// Where the playing entry is in the ids given to `play`. The player
+  /// often swaps a library song for its catalogue version once it plays,
+  /// so its id no longer matches; the entry's place in the queue (built
+  /// from those ids, in order) still does.
+  @available(iOS 16.0, *)
+  private static func index(
+    of entry: ApplicationMusicPlayer.Queue.Entry?, song: Song?,
+    in queue: ApplicationMusicPlayer.Queue, ids: [String]
+  ) -> Int? {
+    if let song, let i = ids.firstIndex(of: song.id.rawValue) { return i }
+    guard let entry, let i = queue.entries.firstIndex(where: { $0.id == entry.id }) else {
+      return nil
+    }
+    let position = queue.entries.distance(from: queue.entries.startIndex, to: i)
+    return position < ids.count ? position : nil
+  }
+
   private func sendEvent() {
     guard #available(iOS 16.0, *), !queueIds.isEmpty else { return }
     let player = ApplicationMusicPlayer.shared
+    let entry = player.queue.currentEntry
     var current: Song?
-    if case .song(let song)? = player.queue.currentEntry?.item { current = song }
-    let index = current.flatMap { queueIds.firstIndex(of: $0.id.rawValue) } ?? 0
+    if case .song(let song)? = entry?.item { current = song }
+    let index = Self.index(of: entry, song: current, in: player.queue, ids: queueIds) ?? lastIndex
+    lastIndex = index
     let playing = player.state.playbackStatus == .playing
     let position = player.playbackTime
     let duration = current?.duration ?? 0

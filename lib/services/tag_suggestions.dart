@@ -33,11 +33,18 @@ const _words = {
   'quiet': ['quiet'],
 };
 
+/// Share of the song with a voice heard below which it counts as
+/// instrumental. Music Understanding only marks the stretches where it's
+/// sure of a voice, so rap and vocals low in the mix can cover well under a
+/// tenth of a song with lyrics: only call it instrumental when there is
+/// next to no voice at all.
+const instrumentalBelow = 0.02;
+
 /// What [f] sounds like, as keys of [_words].
 List<String> soundWords(SongFeatures f) => [
   if (f.energy != null && f.energy! < 0.35) 'calm',
   if (f.energy != null && f.energy! > 0.7) 'upbeat',
-  if (f.vocals != null && f.vocals! < 0.08) 'instrumental',
+  if (f.vocals != null && f.vocals! < instrumentalBelow) 'instrumental',
   if (f.bpm != null && f.bpm! < 90) 'slow',
   if (f.bpm != null && f.bpm! >= 125) 'fast',
   if (f.loudness != null && f.loudness! > -9) 'loud',
@@ -52,6 +59,9 @@ List<TagSuggestion> suggestTags({
   required Set<String> userTags,
   required Set<String> onSong,
   List<String> modelPicks = const [],
+  String? title,
+  String? artist,
+  Set<String> artists = const {},
   int max = 4,
 }) {
   final byLower = {for (final t in userTags) t.toLowerCase(): t};
@@ -73,8 +83,14 @@ List<TagSuggestion> suggestTags({
       newTag ??= spellings.first;
     }
   }
+  final about = '${title ?? ''} ${artist ?? ''}'.toLowerCase();
   for (final tag in modelPicks) {
-    if (userTags.contains(tag)) add(tag);
+    if (!userTags.contains(tag)) continue;
+    // The model guesses artist tags from the title alone: only keep one
+    // when the song is actually by (or featuring) that artist.
+    final lower = tag.toLowerCase();
+    if (artists.any((a) => a.contains(lower)) && !about.contains(lower)) continue;
+    add(tag);
   }
   final existing = out.take(newTag == null ? max : max - 1).toList();
   if (newTag != null && !seen.contains(newTag)) existing.add(TagSuggestion(newTag, isNew: true));
@@ -92,7 +108,7 @@ List<TagSuggestion> suggestTags({
   },
   vocals: switch (f.vocals) {
     null => '–',
-    < 0.08 => 'None',
+    < instrumentalBelow => 'None',
     < 0.4 => 'Some',
     _ => 'Lots',
   },
@@ -119,10 +135,12 @@ class TagSuggester {
     return f;
   }
 
+  /// [library] is every song, to tell which tags are artist names.
   static Future<({SongFeatures? features, List<TagSuggestion> tags})> suggest(
     Song song,
-    Set<String> userTags,
-  ) async {
+    Set<String> userTags, {
+    Iterable<Song> library = const [],
+  }) async {
     final f = await features(song);
     final picks = await IntelligenceService.pickTags(
       title: song.title,
@@ -132,7 +150,18 @@ class TagSuggester {
     );
     return (
       features: f,
-      tags: suggestTags(features: f, userTags: userTags, onSong: song.tags, modelPicks: picks),
+      tags: suggestTags(
+        features: f,
+        userTags: userTags,
+        onSong: song.tags,
+        modelPicks: picks,
+        title: song.title,
+        artist: song.artist,
+        artists: {
+          for (final s in library)
+            if (s.artist case final a? when a.isNotEmpty) a.toLowerCase(),
+        },
+      ),
     );
   }
 
