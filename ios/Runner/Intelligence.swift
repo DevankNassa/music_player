@@ -1,5 +1,6 @@
 import AVFoundation
 import Flutter
+import MusicKit
 import UIKit
 
 #if canImport(FoundationModels)
@@ -8,13 +9,19 @@ import FoundationModels
 #if canImport(MusicUnderstanding)
 import MusicUnderstanding
 #endif
+#if canImport(ShazamKit)
+import ShazamKit
+#endif
 
 /// Apple Intelligence for lib/services/apple_services.dart:
 /// - "Ask for a mix" and tag picks with the on-device Foundation Model
 ///   (iOS 26, Apple Intelligence on);
-/// - what a song sounds like with Music Understanding (iOS 27).
-/// Both only ever choose from the user's own tags, and nothing leaves the
-/// iPhone. Built with an older SDK, each reports itself unavailable.
+/// - what a song sounds like with Music Understanding (iOS 27);
+/// - which song a file is, with ShazamKit (iOS 17), then its genre, year,
+///   rating and lyrics from the Apple Music catalogue.
+/// The models only ever choose from the user's own tags and run on the
+/// iPhone. Shazam gets a fingerprint of 12 seconds of the song, never the
+/// audio. Built with an older SDK, each reports itself unavailable.
 final class Intelligence: NSObject, FlutterPlugin {
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -50,6 +57,11 @@ final class Intelligence: NSObject, FlutterPlugin {
     case "analyze":
       guard let path = args["path"] as? String else { return nil }
       return try await analyze(path: path)
+    case "canIdentify":
+      return Self.canIdentify
+    case "identify":
+      guard let path = args["path"] as? String else { return nil }
+      return try await identify(path: path)
     default:
       return nil
     }
@@ -172,6 +184,117 @@ final class Intelligence: NSObject, FlutterPlugin {
     return out
   }
   #endif
+
+  // MARK: Shazam
+
+  private static var canIdentify: Bool {
+    #if canImport(ShazamKit)
+    if #available(iOS 17.0, *) { return true }
+    #endif
+    return false
+  }
+
+  /// {matched: false}, or {matched: true, title, artist, isrc, appleMusicId,
+  /// genres, explicit, and from the Apple Music catalogue when the user has
+  /// connected Apple Music: album, year, lyrics}. Nil when ShazamKit isn't
+  /// available. Throws when Shazam can't be reached, so it's tried again.
+  private func identify(path: String) async throws -> [String: Any?]? {
+    #if canImport(ShazamKit)
+    if #available(iOS 17.0, *) {
+      let signature = try Self.signature(path: path)
+      switch await SHSession().result(from: signature) {
+      case .noMatch:
+        return ["matched": false]
+      case .error(let error, _):
+        throw error
+      case .match(let match):
+        guard let item = match.mediaItems.first else { return ["matched": false] }
+        var m: [String: Any?] = [
+          "matched": true,
+          "title": item.title,
+          "artist": item.artist,
+          "isrc": item.isrc,
+          "appleMusicId": item.appleMusicID,
+          "genres": item.genres.filter { $0 != "Music" },
+          "explicit": item.explicitContent,
+        ]
+        if let song = await Self.catalogSong(id: item.appleMusicID, isrc: item.isrc) {
+          m["album"] = song.albumTitle
+          if let date = song.releaseDate {
+            m["year"] = Calendar(identifier: .gregorian).component(.year, from: date)
+          }
+          m["lyrics"] = song.hasLyrics
+          if song.contentRating == .explicit { m["explicit"] = true }
+          if item.genres.isEmpty { m["genres"] = song.genreNames.filter { $0 != "Music" } }
+        }
+        return m
+      @unknown default:
+        return ["matched": false]
+      }
+    }
+    #endif
+    return nil
+  }
+
+  #if canImport(ShazamKit)
+  /// A Shazam fingerprint of 12 seconds from a third of the way into the
+  /// file (past most intros), as mono 44.1 kHz audio.
+  @available(iOS 17.0, *)
+  private static func signature(path: String) throws -> SHSignature {
+    let file = try AVAudioFile(forReading: URL(fileURLWithPath: path))
+    let format = file.processingFormat
+    let length = file.length
+    let want = AVAudioFramePosition(min(Double(length), 12 * format.sampleRate))
+    file.framePosition = max(0, min(length / 3, length - want))
+    guard
+      let input = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(want)),
+      let target = AVAudioFormat(
+        commonFormat: .pcmFormatFloat32, sampleRate: 44100, channels: 1, interleaved: false),
+      let converter = AVAudioConverter(from: format, to: target),
+      let output = AVAudioPCMBuffer(
+        pcmFormat: target,
+        frameCapacity: AVAudioFrameCount(Double(want) * 44100 / format.sampleRate) + 4096)
+    else {
+      throw NSError(
+        domain: "Shazam", code: 1, userInfo: [NSLocalizedDescriptionKey: "Can't read this file"])
+    }
+    try file.read(into: input, frameCount: AVAudioFrameCount(want))
+    var fed = false
+    var error: NSError?
+    _ = converter.convert(to: output, error: &error) { _, status in
+      if fed {
+        status.pointee = .endOfStream
+        return nil
+      }
+      fed = true
+      status.pointee = .haveData
+      return input
+    }
+    if let error { throw error }
+    let generator = SHSignatureGenerator()
+    try generator.append(output, at: nil)
+    return generator.signature()
+  }
+  #endif
+
+  /// The Apple Music catalogue's song, by id or else ISRC. Needs Apple
+  /// Music connected (MusicKit permission); nil without it.
+  @available(iOS 16.0, *)
+  private static func catalogSong(id: String?, isrc: String?) async -> MusicKit.Song? {
+    guard MusicAuthorization.currentStatus == .authorized else { return nil }
+    do {
+      if let id {
+        let request = MusicCatalogResourceRequest<MusicKit.Song>(
+          matching: \.id, equalTo: MusicItemID(id))
+        if let song = try await request.response().items.first { return song }
+      }
+      if let isrc {
+        let request = MusicCatalogResourceRequest<MusicKit.Song>(matching: \.isrc, equalTo: isrc)
+        return try await request.response().items.first
+      }
+    } catch {}
+    return nil
+  }
 
   // MARK: Music Understanding
 

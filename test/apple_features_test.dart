@@ -19,8 +19,9 @@ void main() {
         userTags: {'chill', 'instrumental', 'road trip'},
         onSong: {},
       );
-      expect(s.map((t) => t.tag), containsAll(['chill', 'instrumental']));
+      expect(s.map((t) => t.tag), ['chill', 'slow']);
       expect(s.where((t) => t.isNew).map((t) => t.tag), ['slow']);
+      expect(s.any((t) => t.sure), isFalse);
     });
 
     test('leaves out tags the song already has and adds model picks', () {
@@ -52,11 +53,7 @@ void main() {
 
   group('MixState', () {
     test('fadersFrom keeps the first position and caps at six', () {
-      final f = MixState.fadersFrom(
-        only: ['a', 'b'],
-        any: ['b', 'c'],
-        never: ['d', 'e', 'f', 'g'],
-      );
+      final f = MixState.fadersFrom(only: ['a', 'b'], any: ['b', 'c'], never: ['d', 'e', 'f', 'g']);
       expect(f.length, MixState.faderCount);
       expect(f.first, (tag: 'a', position: SwitchPosition.require));
       expect(f.where((x) => x.tag == 'b').single.position, SwitchPosition.require);
@@ -99,7 +96,9 @@ void main() {
 
   test('describeFaders reads a mix the way Siri says it', () {
     expect(
-      describeFaders(MixState.fadersFrom(only: ['road trip'], any: ['sing-along'], never: ['explicit'])),
+      describeFaders(
+        MixState.fadersFrom(only: ['road trip'], any: ['sing-along'], never: ['explicit']),
+      ),
       'road trip, with any of sing-along, never explicit',
     );
     expect(describeFaders(MixState.fadersFrom(never: ['hindi', 'sad'])), 'never hindi or sad');
@@ -127,9 +126,99 @@ void main() {
     expect(pick(artist: 'Drake & Future'), ['Drake', 'gym']);
   });
 
-  test('A song with a little voice is not instrumental', () {
-    expect(soundWords(const SongFeatures(vocals: 0.05)), isNot(contains('instrumental')));
-    expect(soundWords(const SongFeatures(vocals: 0.0)), contains('instrumental'));
+  group('instrumental and explicit need facts', () {
+    const silent = SongFeatures(vocals: 0.0);
+    const tags = {'instrumental', 'explicit', 'chill'};
+
+    test('the sound alone never says instrumental', () {
+      expect(soundWords(silent), isNot(contains('instrumental')));
+      expect(suggestTags(features: silent, userTags: tags, onSong: {}), isEmpty);
+    });
+
+    test('Apple having lyrics rules it out, even with no voice heard', () {
+      final s = suggestTags(
+        features: silent,
+        info: const SongInfo(lyrics: true),
+        userTags: tags,
+        onSong: {},
+      );
+      expect(s.map((t) => t.tag), isNot(contains('instrumental')));
+    });
+
+    test('no lyrics and no voice heard is instrumental, for sure', () {
+      final s = suggestTags(
+        features: silent,
+        info: const SongInfo(lyrics: false),
+        userTags: tags,
+        onSong: {},
+      );
+      expect(s.single, const TagSuggestion('instrumental', sure: true));
+      // No lyrics on file but a voice heard: not instrumental.
+      expect(
+        suggestTags(
+          features: const SongFeatures(vocals: 0.3),
+          info: const SongInfo(lyrics: false),
+          userTags: tags,
+          onSong: {},
+        ),
+        isEmpty,
+      );
+    });
+
+    test('the model can\'t pick instrumental or explicit', () {
+      final s = suggestTags(
+        userTags: tags,
+        onSong: {},
+        modelPicks: ['instrumental', 'explicit', 'chill'],
+      );
+      expect(s.map((t) => t.tag), ['chill']);
+    });
+
+    test('explicit from Shazam is suggested, as a new tag if need be', () {
+      final s = suggestTags(info: const SongInfo(explicit: true), userTags: {'chill'}, onSong: {});
+      expect(s.single, const TagSuggestion('explicit', isNew: true, sure: true));
+      final mine = suggestTags(
+        info: const SongInfo(explicit: true),
+        userTags: {'NSFW'},
+        onSong: {},
+      );
+      expect(mine.single, const TagSuggestion('NSFW', sure: true));
+    });
+
+    test('facts come before guesses', () {
+      final s = suggestTags(
+        features: const SongFeatures(bpm: 130),
+        info: const SongInfo(genres: ['Pop'], explicit: true),
+        userTags: {'fast', 'pop', 'explicit'},
+        onSong: {},
+      );
+      expect(s.map((t) => (t.tag, t.sure)), [('pop', true), ('explicit', true), ('fast', false)]);
+    });
+
+    test('describe trusts Apple\'s lyrics over a quiet voice', () {
+      expect(describe(silent).vocals, 'None');
+      expect(describe(silent, const SongInfo(lyrics: true)).vocals, 'Some');
+    });
+  });
+
+  test('SongMatch survives the matches cache', () {
+    final m = SongMatch.fromMap(const {
+      'matched': true,
+      'title': 'Song',
+      'artist': 'Band',
+      'genres': ['Rock'],
+      'explicit': true,
+      'lyrics': true,
+      'year': 1994,
+    });
+    final back = SongMatch.fromMap(m.toJson());
+    expect(back.matched, isTrue);
+    expect(back.title, 'Song');
+    expect(back.info.genres, ['Rock']);
+    expect(back.info.explicit, isTrue);
+    expect(back.info.lyrics, isTrue);
+    expect(back.info.year, 1994);
+    expect(SongMatch.fromMap(SongMatch.noMatch.toJson()).matched, isFalse);
   });
 
   group('Apple Music songs', () {

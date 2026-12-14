@@ -7,6 +7,26 @@ IDs (permanent once published, never shown to users):
 - Android application ID: `com.devanknassa.insta_playlist`
 - iOS bundle ID: `com.devanknassa.instantPlaylist`
 
+Version numbers (`version: X.Y.Z+N` in `pubspec.yaml`, used by both
+stores):
+- **X**: a different app (new name, data that doesn't carry over). Rare.
+- **Y**: a release with new features people would notice. 1.1 = Apple
+  Music, iCloud tags, Siri, Ask for a mix, suggested tags.
+- **Z**: changes to what's already in that release: fixes, redesigns,
+  better results. Each design-canvas page marked with a version (the
+  "1.1.2" page) is built as that version. 1.1.1 = the fixes after build 6
+  (Apple Music now-playing, true black, Mix sentence); 1.1.2 = suggested
+  tags with Shazam. Both still upload as 1.1.0 TestFlight builds for now
+  (decided 14 December 2026); the version is bumped when they're released.
+- **N**: the build number. The iOS release workflow sets it from the run
+  number (`--build-number`), so it always goes up; the `+N` in
+  `pubspec.yaml` only matters for local and Android builds.
+- Bump Z (or Y) in `pubspec.yaml` before the first upload of a new
+  version, not for every build. App Store Connect needs the open version
+  (in *Prepare for Submission*) to have the same number as the build:
+  rename it there if it was made for an earlier number that was never
+  submitted.
+
 ---
 
 ## 1. Accounts (start now, verification takes days)
@@ -318,3 +338,50 @@ Before submitting:
       don't change the mark.
 - [x] Export compliance: no change. `ITSAppUsesNonExemptEncryption = false`
       still holds; CloudKit and MusicKit use Apple's own encryption.
+
+## 8. Version 1.1.2: suggested tags with Shazam
+
+Built 14 December 2026 from the "1.1.2" page of the design canvas.
+Uploaded as a 1.1.0 TestFlight build; `pubspec.yaml` stays 1.1.0 until
+release.
+- Tag tab: a "Finding tags…" card with each step (tempo, energy, vocals,
+  Shazam) while a file is listened to, then the suggestions, facts first.
+- Settings › Suggested tags: listens to the next 5 songs at a time, skips
+  songs already listened to (badge "Listened"), one row of tag chips per
+  song. Facts start ticked, guesses don't; "Accept all" adds the ticked
+  tags.
+- ShazamKit (`Intelligence.swift`, `identify`, iOS 17+) recognises a file
+  from a 12-second fingerprint taken a third of the way in, and gives its
+  genres and explicit rating. With Apple Music connected, the Apple Music
+  catalogue adds the year and whether Apple has lyrics for it.
+- Facts (genre, decade, explicit, instrumental) come only from Shazam or
+  Apple Music. Instrumental needs both "no lyrics" from Apple and no voice
+  heard; a song with lyrics is never instrumental. The sound and the
+  on-device model can no longer suggest instrumental or explicit.
+- Results are kept in `song_matches.json` next to `sound_analysis.json`,
+  so each file is looked up once (failed lookups are retried).
+
+Before the 1.1.2 build:
+- [x] Developer portal → Identifiers → `com.devanknassa.instantPlaylist`
+      → *App Services* tab → **ShazamKit** ticked (14 December 2026).
+      That invalidated both App Store profiles; `Instant Playlist App
+      Store MusicKit iCloud` was regenerated and `IOS_PROFILE_BASE64`
+      updated the same day. The older `Instant Playlist App Store`
+      profile is left invalid (unused).
+- [ ] When releasing: decide the version number, bump `pubspec.yaml`,
+      and match the open version in App Store Connect.
+- [ ] Privacy policy: Shazam section added to `docs/privacy-policy.md`
+      (14 December 2026); copy to the hosted page with the release.
+- [ ] App Privacy: *Data Not Collected* should still hold (the fingerprint
+      goes to Apple's Shazam service, not the developer, and isn't linked
+      to the user). Re-read Apple's definitions before answering.
+
+Test on the iPhone 17:
+- [ ] A well-known song file: Shazam step shows its title and artist, and
+      genre/explicit tags come first and start ticked in Settings.
+- [ ] A song with vocals that start late: no instrumental suggestion.
+- [ ] A real instrumental (Apple Music connected): instrumental suggested.
+- [ ] Airplane mode: Shazam step says "Offline", sound suggestions still
+      show, and the song is looked up again later.
+- [ ] Shazam fingerprints only need 3–12 seconds; check very short files
+      (under 12 s) and files iOS can't decode don't stall the batch.

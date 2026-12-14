@@ -160,6 +160,9 @@ final class AppleMusicBridge: NSObject, FlutterPlugin, FlutterStreamHandler {
         "album": song.albumTitle,
         "genres": song.genreNames.filter { $0 != "Music" },
         "explicit": song.contentRating == .explicit,
+        // Whether Apple has lyrics for it: a song with lyrics is never
+        // suggested as instrumental.
+        "lyrics": song.hasLyrics,
       ]
       if let date = song.releaseDate { m["year"] = calendar.component(.year, from: date) }
       return m

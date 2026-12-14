@@ -6,17 +6,29 @@ class SongInfo {
   final int? year;
   final bool explicit;
 
-  const SongInfo({this.album, this.genres = const [], this.year, this.explicit = false});
+  /// Whether Apple has lyrics for the song; null when unknown. True means
+  /// someone sings in it, so it's never suggested as instrumental. False
+  /// only means Apple has none on file.
+  final bool? lyrics;
+
+  const SongInfo({
+    this.album,
+    this.genres = const [],
+    this.year,
+    this.explicit = false,
+    this.lyrics,
+  });
 
   static const none = SongInfo();
 
-  bool get isEmpty => genres.isEmpty && year == null && !explicit;
+  bool get isEmpty => genres.isEmpty && year == null && !explicit && lyrics == null;
 
   factory SongInfo.fromMap(Map<Object?, Object?> m) => SongInfo(
     album: m['album'] as String?,
     genres: (m['genres'] as List? ?? const []).whereType<String>().toList(),
     year: (m['year'] as num?)?.toInt(),
     explicit: m['explicit'] == true,
+    lyrics: m['lyrics'] as bool?,
   );
 
   Map<String, Object?> toJson() => {
@@ -24,6 +36,7 @@ class SongInfo {
     'genres': genres,
     'year': year,
     'explicit': explicit,
+    'lyrics': lyrics,
   };
 }
 

@@ -4,7 +4,7 @@ title: Privacy Policy
 
 # Privacy Policy
 
-_Last updated: 13 December 2026_
+_Last updated: 14 December 2026_
 
 Instant Playlist ("the app") is a music player for audio files you already
 have on your device, and, if you connect it, for songs from Apple Music. This
@@ -51,10 +51,22 @@ your device only.
 
 ## On-device features
 
-Suggested tags, which look at a song's tempo, energy and instruments, and
+Listening to a song's tempo, energy and vocals for suggested tags, and
 "Ask for a mix", which turns a sentence into a mix, run entirely on your
 device using Apple's built-in models. Your songs and what you type are not
-sent anywhere.
+sent anywhere (recognising a song with Shazam, below, sends only a
+fingerprint).
+
+## Recognising songs with Shazam (iOS)
+
+To suggest tags such as a song's genre or whether it's explicit, the app can
+ask Apple's Shazam service which song one of your files is. It sends a short
+audio fingerprint made from about 12 seconds of the song, not the audio
+itself, directly to Apple. Apple returns the song's title, artist, genres
+and explicit rating, which the app keeps on your device. The developer
+never receives any of this. If you've connected Apple Music, the app also
+looks the song up in the Apple Music catalogue for its release year and
+whether it has lyrics.
 
 ## Permissions
 

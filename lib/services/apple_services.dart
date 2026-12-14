@@ -181,14 +181,13 @@ class CloudTagRecord {
 class CloudTagsService {
   static const _channel = MethodChannel('insta_playlist/cloud_tags');
 
-  static Future<CloudStatus> status() async =>
-      switch (await _call<String>(_channel, 'status')) {
-        'available' => CloudStatus.available,
-        'noAccount' => CloudStatus.noAccount,
-        'restricted' => CloudStatus.restricted,
-        null => CloudStatus.unsupported,
-        _ => CloudStatus.unknown,
-      };
+  static Future<CloudStatus> status() async => switch (await _call<String>(_channel, 'status')) {
+    'available' => CloudStatus.available,
+    'noAccount' => CloudStatus.noAccount,
+    'restricted' => CloudStatus.restricted,
+    null => CloudStatus.unsupported,
+    _ => CloudStatus.unknown,
+  };
 
   /// Every record in the user's private database. Throws a
   /// [PlatformException] if iCloud can't be reached.
@@ -196,11 +195,9 @@ class CloudTagsService {
     final list = await _call<List<Object?>>(_channel, 'fetchAll') ?? const [];
     return [
       for (final m in list.cast<Map<Object?, Object?>>())
-        CloudTagRecord(
-          m['key'] as String,
-          {...(m['tags'] as List? ?? const []).cast<String>()},
-          DateTime.fromMillisecondsSinceEpoch((m['modified'] as num?)?.toInt() ?? 0),
-        ),
+        CloudTagRecord(m['key'] as String, {
+          ...(m['tags'] as List? ?? const []).cast<String>(),
+        }, DateTime.fromMillisecondsSinceEpoch((m['modified'] as num?)?.toInt() ?? 0)),
     ];
   }
 
@@ -259,6 +256,50 @@ class SongFeatures {
   };
 }
 
+/// Which song Shazam says a file is, with what it and the Apple Music
+/// catalogue know about it.
+class SongMatch {
+  /// False when Shazam didn't recognise the song.
+  final bool matched;
+  final String? title;
+  final String? artist;
+  final String? isrc;
+  final String? appleMusicId;
+
+  /// Genres, explicit rating, and (when Apple Music is connected) album,
+  /// year and whether it has lyrics.
+  final SongInfo info;
+
+  const SongMatch({
+    required this.matched,
+    this.title,
+    this.artist,
+    this.isrc,
+    this.appleMusicId,
+    this.info = SongInfo.none,
+  });
+
+  static const noMatch = SongMatch(matched: false);
+
+  factory SongMatch.fromMap(Map<Object?, Object?> m) => SongMatch(
+    matched: m['matched'] == true,
+    title: m['title'] as String?,
+    artist: m['artist'] as String?,
+    isrc: m['isrc'] as String?,
+    appleMusicId: m['appleMusicId'] as String?,
+    info: SongInfo.fromMap(m),
+  );
+
+  Map<String, Object?> toJson() => {
+    'matched': matched,
+    'title': title,
+    'artist': artist,
+    'isrc': isrc,
+    'appleMusicId': appleMusicId,
+    ...info.toJson(),
+  };
+}
+
 class IntelligenceService {
   static const _channel = MethodChannel('insta_playlist/intelligence');
 
@@ -295,6 +336,17 @@ class IntelligenceService {
     return m == null ? null : SongFeatures.fromMap(m);
   }
 
+  /// Whether ShazamKit (iOS 17) is in this build and this iPhone.
+  static Future<bool> canIdentify() async => await _call<bool>(_channel, 'canIdentify') ?? false;
+
+  /// Asks Shazam which song the file at [path] is, from a 12-second
+  /// fingerprint. Null if Shazam isn't available; throws a
+  /// [PlatformException] when it can't be reached.
+  static Future<SongMatch?> identify(String path) async {
+    final m = await _call<Map<Object?, Object?>>(_channel, 'identify', {'path': path});
+    return m == null ? null : SongMatch.fromMap(m);
+  }
+
   /// Asks the on-device model which of [tags] fit a song. Empty when Apple
   /// Intelligence isn't available.
   static Future<List<String>> pickTags({
@@ -324,12 +376,7 @@ class IntelligenceService {
 /// What Siri asked for, handled by SiriController.
 abstract class SiriHandler {
   /// Returns what Siri says back.
-  Future<String> playMix({
-    String? mixId,
-    List<String> only,
-    List<String> any,
-    List<String> never,
-  });
+  Future<String> playMix({String? mixId, List<String> only, List<String> any, List<String> never});
   Future<String> shuffleLibrary();
   Future<String> tagPlayingSong(String tag);
 }
@@ -366,6 +413,8 @@ class SiriService {
     required List<({String id, String name})> mixes,
   }) => _call<void>(_channel, 'update', {
     'tags': tags,
-    'mixes': [for (final m in mixes) {'id': m.id, 'name': m.name}],
+    'mixes': [
+      for (final m in mixes) {'id': m.id, 'name': m.name},
+    ],
   });
 }
