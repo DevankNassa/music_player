@@ -11,9 +11,10 @@ import '../widgets/organic.dart';
 import '../widgets/tag_actions.dart';
 import 'settings_screen.dart';
 
-/// Settings › Suggested tags: listens to every song file on this iPhone and
+/// Settings › Suggested tags: listens to every song file on this iPhone (and
+/// reads Apple Music's genre, year and rating for Apple Music songs) and
 /// lists the tags that fit each, to accept one song at a time or all at
-/// once. Apple Music songs are skipped; they can't be analysed.
+/// once.
 class BulkSuggestScreen extends StatefulWidget {
   const BulkSuggestScreen({super.key});
 
@@ -45,7 +46,7 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
 
   Future<void> _start() async {
     final library = context.read<LibraryStore>();
-    final songs = library.fileSongs;
+    final songs = library.songs.toList();
     setState(() {
       _running = true;
       _stop = false;
@@ -83,7 +84,6 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final library = context.watch<LibraryStore>();
-    final skipped = library.appleMusicSongs.length;
 
     return SettingsPage(
       title: 'Suggested tags',
@@ -127,12 +127,6 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
                   'On this iPhone, nothing is uploaded. Keep the app open.',
                   style: TextStyle(fontSize: 13, color: c.neutral700),
                 ),
-                if (skipped > 0)
-                  Text(
-                    '${songsText(skipped)} from Apple Music are skipped; they can’t be '
-                    'listened to.',
-                    style: TextStyle(fontSize: 13, color: c.neutral700),
-                  ),
                 const SizedBox(height: 12),
                 _running
                     ? OutlinedButton(
@@ -140,7 +134,7 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
                         child: const Text('Stop'),
                       )
                     : FilledButton(
-                        onPressed: _canAnalyze == true && library.fileSongs.isNotEmpty
+                        onPressed: _canAnalyze == true && library.songs.isNotEmpty
                             ? _start
                             : null,
                         child: Text(_total == 0 ? 'Start listening' : 'Listen again'),

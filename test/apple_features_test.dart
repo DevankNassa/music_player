@@ -131,4 +131,49 @@ void main() {
     expect(soundWords(const SongFeatures(vocals: 0.05)), isNot(contains('instrumental')));
     expect(soundWords(const SongFeatures(vocals: 0.0)), contains('instrumental'));
   });
+
+  group('Apple Music songs', () {
+    test('match genre, decade and rating to the user\'s tags', () {
+      final s = suggestTags(
+        info: const SongInfo(genres: ['Hip-Hop/Rap'], year: 1997, explicit: true),
+        userTags: {'rap', '90s', 'explicit', 'chill'},
+        onSong: {},
+      );
+      expect(s.map((t) => t.tag), ['rap', '90s', 'explicit']);
+      expect(s.any((t) => t.isNew), isFalse);
+    });
+
+    test('suggest the genre as a new tag when none of the genres is a tag', () {
+      final s = suggestTags(
+        info: const SongInfo(genres: ['Bollywood'], year: 2019),
+        userTags: {'2010s'},
+        onSong: {'2010s'},
+      );
+      expect(s.single.tag, 'bollywood');
+      expect(s.single.isNew, isTrue);
+    });
+
+    test('map genres to the tag people use for them', () {
+      final s = suggestTags(
+        info: const SongInfo(genres: ['Bollywood']),
+        userTags: {'hindi'},
+        onSong: {},
+      );
+      expect(s.map((t) => t.tag), ['hindi']);
+    });
+
+    test('track info survives the songs cache', () {
+      final t = AppleMusicTrack.fromMap(const {
+        'id': '1',
+        'title': 'Song',
+        'genres': ['Pop'],
+        'year': 2001,
+        'explicit': true,
+      });
+      final back = AppleMusicTrack.fromMap(t.toJson());
+      expect(back.info.genres, ['Pop']);
+      expect(back.info.year, 2001);
+      expect(back.info.explicit, isTrue);
+    });
+  });
 }

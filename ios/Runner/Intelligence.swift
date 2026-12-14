@@ -112,6 +112,11 @@ final class Intelligence: NSObject, FlutterPlugin {
     if #available(iOS 26.0, *), Self.askAvailability() == "available", !tags.isEmpty {
       var about = "Song: \(args["title"] as? String ?? "Unknown")"
       if let artist = args["artist"] as? String { about += " by \(artist)" }
+      if let album = args["album"] as? String, !album.isEmpty { about += "\nAlbum: \(album)" }
+      if let genres = args["genres"] as? [String], !genres.isEmpty {
+        about += "\nGenre: \(genres.joined(separator: ", "))"
+      }
+      if let year = args["year"] as? Int { about += "\nReleased: \(year)" }
       if let f = args["features"] as? [String: Any] {
         if let bpm = f["bpm"] as? Double { about += "\nTempo: \(Int(bpm)) bpm" }
         if let energy = f["energy"] as? Double { about += "\nEnergy (0 to 1): \(energy)" }

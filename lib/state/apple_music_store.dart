@@ -226,6 +226,7 @@ class AppleMusicStore extends ChangeNotifier {
           title: t.title,
           artist: t.artist,
           isrc: t.isrc,
+          info: t.info,
           tags: {..._tagsFor(t)},
         ),
     ]);

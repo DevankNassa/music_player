@@ -151,8 +151,18 @@ final class AppleMusicBridge: NSObject, FlutterPlugin, FlutterStreamHandler {
       }
     }
     known = Dictionary(out.map { ($0.id.rawValue, $0 as Any) }, uniquingKeysWith: { a, _ in a })
-    return out.map {
-      ["id": $0.id.rawValue, "title": $0.title, "artist": $0.artistName, "isrc": $0.isrc]
+    let calendar = Calendar(identifier: .gregorian)
+    return out.map { song -> [String: Any?] in
+      // What the Tag tab suggests tags from: Apple Music songs can't be
+      // listened to, so their genres, year and rating stand in.
+      var m: [String: Any?] = [
+        "id": song.id.rawValue, "title": song.title, "artist": song.artistName, "isrc": song.isrc,
+        "album": song.albumTitle,
+        "genres": song.genreNames.filter { $0 != "Music" },
+        "explicit": song.contentRating == .explicit,
+      ]
+      if let date = song.releaseDate { m["year"] = calendar.component(.year, from: date) }
+      return m
     }
   }
 

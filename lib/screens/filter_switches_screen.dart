@@ -9,6 +9,7 @@ import '../state/library_store.dart';
 import '../state/mix_state.dart';
 import '../state/queue_player.dart';
 import '../state/saved_mixes.dart';
+import '../state/tag_pad_settings.dart';
 import '../theme/organic.dart';
 import '../widgets/ask_for_mix.dart';
 import '../widgets/now_playing_bar.dart';
@@ -74,6 +75,9 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     }
     final allTags = libraryStore.allTags.toList()..sort();
     final unassigned = allTags.where((t) => !switches.any((s) => s.tag == t)).toList();
+    // Pinned tags (Settings › Pinned tags) get big buttons, the rest chips.
+    final pinned = context.watch<TagPadSettings>().pinned.where(unassigned.contains).toList();
+    final spare = unassigned.where((t) => !pinned.contains(t)).toList();
     final slotsLeft = mix.freeCount;
 
     return SafeArea(
@@ -136,13 +140,49 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
               style: TextStyle(fontSize: 12, color: c.neutral700),
             ),
           ),
+          if (pinned.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
+              child: GridView.count(
+                crossAxisCount: 3,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                padding: EdgeInsets.zero,
+                mainAxisSpacing: 8,
+                crossAxisSpacing: 8,
+                childAspectRatio: 2.2,
+                children: [
+                  for (final tag in pinned)
+                    Material(
+                      color: c.surface,
+                      shape: StadiumBorder(side: BorderSide(color: c.accent, width: 1.5)),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () => _toggleTag(mix, tag),
+                        hoverColor: c.accent100,
+                        child: Center(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: Text(
+                              '+ $tag',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Organic.headingStyle(17, color: c.accent700),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
           Padding(
-            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+            padding: const EdgeInsets.fromLTRB(22, 10, 22, 0),
             child: Wrap(
               spacing: 6,
               runSpacing: 6,
               children: [
-                for (final tag in unassigned)
+                for (final tag in spare)
                   Material(
                     color: Colors.transparent,
                     shape: StadiumBorder(side: BorderSide(color: c.accent)),

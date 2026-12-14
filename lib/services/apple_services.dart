@@ -3,6 +3,8 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 
+import '../models/song.dart';
+
 /// Dart ends of the Swift code in ios/Runner: Apple Music (MusicKit), tags
 /// in iCloud (CloudKit), Apple Intelligence (Foundation Models and Music
 /// Understanding) and Siri (App Intents). Off iOS, or when the Swift side
@@ -36,17 +38,31 @@ class AppleMusicTrack {
   final String title;
   final String? artist;
   final String? isrc;
+  final SongInfo info;
 
-  const AppleMusicTrack({required this.id, required this.title, this.artist, this.isrc});
+  const AppleMusicTrack({
+    required this.id,
+    required this.title,
+    this.artist,
+    this.isrc,
+    this.info = SongInfo.none,
+  });
 
   factory AppleMusicTrack.fromMap(Map<Object?, Object?> m) => AppleMusicTrack(
     id: m['id'] as String,
     title: (m['title'] as String?) ?? 'Unknown song',
     artist: m['artist'] as String?,
     isrc: m['isrc'] as String?,
+    info: SongInfo.fromMap(m),
   );
 
-  Map<String, Object?> toJson() => {'id': id, 'title': title, 'artist': artist, 'isrc': isrc};
+  Map<String, Object?> toJson() => {
+    'id': id,
+    'title': title,
+    'artist': artist,
+    'isrc': isrc,
+    ...info.toJson(),
+  };
 }
 
 /// What the Apple Music player is doing, pushed from Swift while it plays.
@@ -285,6 +301,7 @@ class IntelligenceService {
     required String title,
     String? artist,
     SongFeatures? features,
+    SongInfo info = SongInfo.none,
     required List<String> tags,
   }) async {
     if (tags.isEmpty) return const [];
@@ -292,6 +309,9 @@ class IntelligenceService {
       'title': title,
       'artist': artist,
       'features': features?.toJson(),
+      'album': info.album,
+      'genres': info.genres,
+      'year': info.year,
       'tags': tags,
     });
     return (list ?? const []).cast<String>().where(tags.contains).toList();

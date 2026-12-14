@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+
 import '../models/song.dart';
 import 'apple_services.dart';
 import 'json_file.dart';
@@ -51,11 +53,64 @@ List<String> soundWords(SongFeatures f) => [
   if (f.loudness != null && f.loudness! < -18) 'quiet',
 ];
 
+/// Apple Music genres whose usual tag isn't the genre's own name.
+const _genreTags = {
+  'bollywood': ['hindi', 'bollywood'],
+  'indian pop': ['hindi', 'indian'],
+  'punjabi': ['punjabi'],
+  'punjabi pop': ['punjabi'],
+  'hip-hop/rap': ['hip-hop', 'hip hop', 'rap'],
+  'r&b/soul': ['r&b', 'rnb', 'soul'],
+  'singer/songwriter': ['singer-songwriter', 'acoustic'],
+  'holiday': ['christmas', 'holiday'],
+  'christmas': ['christmas', 'holiday'],
+  'soundtrack': ['soundtrack', 'movie'],
+  'dance': ['dance', 'party'],
+  'electronic': ['electronic', 'edm'],
+  'classical': ['classical', 'instrumental'],
+  'children\'s music': ['kids', 'family'],
+};
+
+/// The user's tags Apple Music's [info] points to, by name: a genre ("Pop",
+/// "Hip-Hop/Rap"), a decade ("90s", "1990s") or "explicit"; then, when none
+/// of the genres is a tag yet, the first genre as a new tag.
+({List<String> mine, String? newTag}) infoTags(SongInfo info, Set<String> userTags) {
+  final byLower = {for (final t in userTags) t.toLowerCase(): t};
+  final mine = <String>[];
+  void match(Iterable<String> spellings) {
+    for (final s in spellings) {
+      final tag = byLower[s];
+      if (tag != null && !mine.contains(tag)) {
+        mine.add(tag);
+        return;
+      }
+    }
+  }
+
+  var genreMatched = false;
+  for (final genre in info.genres) {
+    final g = genre.toLowerCase();
+    final before = mine.length;
+    match([g, ...?_genreTags[g], ...g.split(RegExp(r'\s*[/&,]\s*'))]);
+    genreMatched |= mine.length > before;
+  }
+  if (info.year case final y?) {
+    final decade = y ~/ 10 * 10;
+    final short = (decade % 100).toString().padLeft(2, '0');
+    match(['${short}s', "$short's", '${decade}s', "$decade's"]);
+  }
+  if (info.explicit) match(['explicit']);
+  final first = info.genres.firstOrNull?.toLowerCase();
+  return (mine: mine, newTag: genreMatched || first == null ? null : first);
+}
+
 /// Tags to suggest for a song: the user's own tags that match what it
-/// sounds like, then the on-device model's picks from the user's tags, then
-/// at most one new tag. Tags the song already has are left out.
+/// sounds like (or, for Apple Music, its genre, decade and rating), then the
+/// on-device model's picks from the user's tags, then at most one new tag.
+/// Tags the song already has are left out.
 List<TagSuggestion> suggestTags({
   SongFeatures? features,
+  SongInfo info = SongInfo.none,
   required Set<String> userTags,
   required Set<String> onSong,
   List<String> modelPicks = const [],
@@ -82,6 +137,11 @@ List<TagSuggestion> suggestTags({
     } else if (!spellings.any(has.contains)) {
       newTag ??= spellings.first;
     }
+  }
+  final fromInfo = infoTags(info, userTags);
+  fromInfo.mine.forEach(add);
+  if (fromInfo.newTag case final t? when !has.contains(t) && !byLower.containsKey(t)) {
+    newTag ??= t;
   }
   final about = '${title ?? ''} ${artist ?? ''}'.toLowerCase();
   for (final tag in modelPicks) {
@@ -127,7 +187,13 @@ class TagSuggester {
     final cache = await _loadCache();
     final key = song.filePath;
     if (cache.containsKey(key)) return cache[key];
-    final f = await IntelligenceService.analyze(song.filePath);
+    final SongFeatures? f;
+    try {
+      f = await IntelligenceService.analyze(song.filePath);
+    } on PlatformException {
+      // The model picks and the user's tags still make suggestions.
+      return null;
+    }
     if (f != null) {
       cache[key] = f;
       await _cacheFile.write({for (final e in cache.entries) e.key: e.value.toJson()});
@@ -142,16 +208,23 @@ class TagSuggester {
     Iterable<Song> library = const [],
   }) async {
     final f = await features(song);
-    final picks = await IntelligenceService.pickTags(
-      title: song.title,
-      artist: song.artist,
-      features: f,
-      tags: (userTags.difference(song.tags).toList()..sort()),
-    );
+    List<String> picks;
+    try {
+      picks = await IntelligenceService.pickTags(
+        title: song.title,
+        artist: song.artist,
+        features: f,
+        info: song.info,
+        tags: (userTags.difference(song.tags).toList()..sort()),
+      );
+    } on PlatformException {
+      picks = const [];
+    }
     return (
       features: f,
       tags: suggestTags(
         features: f,
+        info: song.info,
         userTags: userTags,
         onSong: song.tags,
         modelPicks: picks,
