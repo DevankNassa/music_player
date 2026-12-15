@@ -67,10 +67,45 @@ class LibraryStore extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Songs read and songs found so far by the folder scans running now;
+  /// both 0 when nothing is being scanned.
+  int _scanDone = 0;
+  int _scanTotal = 0;
+  int _scansRunning = 0;
+
+  bool get isScanning => _scansRunning > 0;
+  int get scanDone => _scanDone;
+  int get scanTotal => _scanTotal;
+
   Future<void> addFolder(String folderPath, {bool builtIn = false}) async {
     if (builtIn) _builtInFolder = folderPath;
-    final songs = await LibraryService.scanFolder(folderPath);
-    addSongs(songs);
+    _scansRunning++;
+    notifyListeners();
+    try {
+      final paths = (await LibraryService.listAudioFiles(folderPath))
+          .where((path) => !_knownPaths.contains(path))
+          .toList();
+      _scanTotal += paths.length;
+      notifyListeners();
+      // Songs appear in batches as they're read, so a big folder fills in
+      // instead of showing nothing until the end.
+      final batch = <Song>[];
+      for (final path in paths) {
+        batch.add(await LibraryService.loadSongFromPath(path));
+        _scanDone++;
+        if (batch.length == 25) {
+          addSongs([...batch]);
+          batch.clear();
+        }
+      }
+      addSongs(batch);
+    } finally {
+      if (--_scansRunning == 0) {
+        _scanDone = 0;
+        _scanTotal = 0;
+      }
+      notifyListeners();
+    }
     if (!_watchedFolders.contains(folderPath)) {
       _watchedFolders.add(folderPath);
       _watchFolder(folderPath);

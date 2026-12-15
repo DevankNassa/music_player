@@ -70,7 +70,7 @@ class PinnedTagsScreen extends StatelessWidget {
                 count: libraryStore.songCountWithTag(tag),
                 actions: [
                   IconButton(
-                    tooltip: 'Move up',
+                    tooltip: 'Move $tag up',
                     icon: const Icon(Icons.arrow_upward_rounded),
                     onPressed: i == 0
                         ? null
@@ -80,7 +80,7 @@ class PinnedTagsScreen extends StatelessWidget {
                           ),
                   ),
                   IconButton(
-                    tooltip: 'Move down',
+                    tooltip: 'Move $tag down',
                     icon: const Icon(Icons.arrow_downward_rounded),
                     onPressed: i == pinned.length - 1
                         ? null
@@ -90,11 +90,11 @@ class PinnedTagsScreen extends StatelessWidget {
                           ),
                   ),
                   IconButton(
-                    tooltip: 'Unpin',
+                    tooltip: 'Unpin $tag',
                     icon: const Icon(Icons.push_pin_rounded),
                     onPressed: () => tagPad.unpin(tag),
                   ),
-                  _DeleteButton(onPressed: () => _delete(context, tag)),
+                  _DeleteButton(tag: tag, onPressed: () => _delete(context, tag)),
                 ],
               ),
           ],
@@ -103,7 +103,13 @@ class PinnedTagsScreen extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(8, 8, 0, 0),
           child: Row(
             children: [
-              Expanded(child: Text('Then the rest', style: Organic.headingStyle(20))),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text('Then the rest', style: Organic.headingStyle(20)),
+                ),
+              ),
               _SortToggle(sort: tagPad.sort, onChanged: tagPad.setSort),
             ],
           ),
@@ -118,9 +124,9 @@ class PinnedTagsScreen extends StatelessWidget {
                 actions: [
                   TextButton(
                     onPressed: tagPad.isFull ? null : () => tagPad.pin(tag),
-                    child: const Text('Pin'),
+                    child: Text('Pin', semanticsLabel: 'Pin $tag'),
                   ),
-                  _DeleteButton(onPressed: () => _delete(context, tag)),
+                  _DeleteButton(tag: tag, onPressed: () => _delete(context, tag)),
                 ],
               ),
           ],
@@ -145,26 +151,35 @@ class _TagRow extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 4, 4, 4),
       child: Row(
         children: [
-          if (number != null)
-            SizedBox(
-              width: 26,
-              child: Text('$number', style: Organic.headingStyle(18, color: c.accent700)),
-            ),
+          // "1, chill, 12 songs" as one item, then the row's buttons.
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: number != null ? FontWeight.w600 : FontWeight.w400,
+            child: MergeSemantics(
+              child: Row(
+                children: [
+                  if (number != null)
+                    SizedBox(
+                      width: 26,
+                      child: Text('$number', style: Organic.headingStyle(18, color: c.accent700)),
+                    ),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 15,
+                            fontWeight: number != null ? FontWeight.w600 : FontWeight.w400,
+                          ),
+                        ),
+                        Text(songsText(count), style: TextStyle(fontSize: 12, color: c.neutral700)),
+                      ],
+                    ),
                   ),
-                ),
-                Text(songsText(count), style: TextStyle(fontSize: 12, color: c.neutral700)),
-              ],
+                ],
+              ),
             ),
           ),
           ...actions,
@@ -175,15 +190,16 @@ class _TagRow extends StatelessWidget {
 }
 
 class _DeleteButton extends StatelessWidget {
+  final String tag;
   final VoidCallback onPressed;
 
-  const _DeleteButton({required this.onPressed});
+  const _DeleteButton({required this.tag, required this.onPressed});
 
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     return IconButton(
-      tooltip: 'Delete tag from all songs',
+      tooltip: 'Delete $tag from all songs',
       color: c.accent700,
       icon: const Icon(Icons.delete_outline_rounded),
       onPressed: onPressed,
@@ -201,11 +217,15 @@ class _SortToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
-    Widget option(TagSort value, String label) {
+    Widget option(TagSort value, String label, String spoken) {
       final selected = sort == value;
       return Semantics(
+        container: true,
         selected: selected,
         button: true,
+        label: spoken,
+        onTap: () => onChanged(value),
+        excludeSemantics: true,
         child: Material(
           color: selected ? c.neutral900 : Colors.transparent,
           borderRadius: BorderRadius.circular(999),
@@ -213,7 +233,7 @@ class _SortToggle extends StatelessWidget {
           child: InkWell(
             onTap: () => onChanged(value),
             child: Container(
-              height: 32,
+              constraints: const BoxConstraints(minHeight: 36),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
               child: Text(
@@ -236,9 +256,9 @@ class _SortToggle extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          option(TagSort.alphabetical, 'A–Z'),
+          option(TagSort.alphabetical, 'A–Z', 'A to Z'),
           const SizedBox(width: 2),
-          option(TagSort.mostUsed, 'Most used'),
+          option(TagSort.mostUsed, 'Most used', 'Most used'),
         ],
       ),
     );

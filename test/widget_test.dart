@@ -77,6 +77,7 @@ void libraryTests() {
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
     expect(find.text('Music folders'), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Pinned tags'), 200);
     expect(find.text('None · all tags sorted A–Z'), findsOneWidget);
 
     await tester.tap(find.text('Pinned tags'));

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The app's cream background (OrganicColors.light.bg), so the launch
+         hands over to the first frame without a white flash. -->
+    <color name="launch_background">#F5EAD8</color>
+</resources>

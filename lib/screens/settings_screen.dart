@@ -81,6 +81,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         const SectionHeader('Appearance'),
         const _ThemePicker(),
+        const SizedBox(height: 10),
+        const _DiscColourRow(),
+        const _ContrastRow(),
         SectionHeader(
           'Music folders',
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
@@ -97,43 +100,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             for (final folder in folders)
               _FolderRow(
+                key: ValueKey(folder),
                 name: _folderName(folder),
                 detail: _scanning.contains(folder)
                     ? null
                     : songsText(libraryStore.songCountIn(folder)),
                 onRemove: folder == libraryStore.builtInFolder ? null : () => _removeFolder(folder),
               ),
-            Material(
-              color: Colors.transparent,
-              borderRadius: BorderRadius.circular(22),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: _addFolder,
-                hoverColor: c.accent100,
-                highlightColor: c.accent100,
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  child: Row(
-                    children: [
-                      DashedOutline(
-                        radius: 20,
-                        color: c.accent400,
-                        strokeWidth: 2,
-                        child: SizedBox.square(
-                          dimension: 40,
-                          child: Icon(Icons.add_rounded, size: 22, color: c.accent700),
+            Semantics(
+              container: true,
+              button: true,
+              label: 'Add folders',
+              onTap: _addFolder,
+              excludeSemantics: true,
+              child: Material(
+                color: Colors.transparent,
+                borderRadius: BorderRadius.circular(22),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: _addFolder,
+                  hoverColor: c.accent100,
+                  highlightColor: c.accent100,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    child: Row(
+                      children: [
+                        DashedOutline(
+                          radius: 20,
+                          color: c.accent400,
+                          strokeWidth: 2,
+                          child: SizedBox.square(
+                            dimension: 40,
+                            child: Icon(Icons.add_rounded, size: 22, color: c.accent700),
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 12),
-                      Text(
-                        'Add folders',
-                        style: TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 15,
-                          color: c.accent700,
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Add folders',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 15,
+                              color: c.accent700,
+                            ),
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -218,7 +231,7 @@ class _FolderRow extends StatelessWidget {
   final String? detail;
   final VoidCallback? onRemove;
 
-  const _FolderRow({required this.name, required this.detail, required this.onRemove});
+  const _FolderRow({super.key, required this.name, required this.detail, required this.onRemove});
 
   @override
   Widget build(BuildContext context) {
@@ -227,35 +240,34 @@ class _FolderRow extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(12, 10, onRemove == null ? 12 : 6, 10),
       child: Row(
         children: [
-          RowIcon(
-            icon: Icons.folder_rounded,
-            background: c.accent2_200,
-            foreground: c.accent2_800,
-          ),
+          RowIcon(icon: Icons.folder_rounded, background: c.accent2_200, foreground: c.accent2_800),
           const SizedBox(width: 12),
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                ),
-                Text(
-                  detail ?? 'Scanning…',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: detail == null ? c.accent700 : c.neutral700,
+            // "Music, 240 songs" as one item.
+            child: MergeSemantics(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
                   ),
-                ),
-              ],
+                  Text(
+                    detail ?? 'Scanning…',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: detail == null ? c.accent700 : c.neutral700,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
           if (onRemove != null)
             IconButton(
-              tooltip: 'Remove folder',
+              tooltip: 'Remove folder $name',
               icon: const Icon(Icons.close_rounded),
               onPressed: onRemove,
             ),
@@ -286,6 +298,19 @@ class SettingsLinkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    // One VoiceOver item: "Pinned tags, 2 pinned · chill, rain, button".
+    return Semantics(
+      container: true,
+      button: true,
+      label: title,
+      value: [if (isNew) 'New', detail].join(', '),
+      onTap: onTap,
+      excludeSemantics: true,
+      child: _linkRow(c),
+    );
+  }
+
+  Widget _linkRow(OrganicColors c) {
     return Material(
       color: Colors.transparent,
       borderRadius: BorderRadius.circular(22),
@@ -355,7 +380,12 @@ class RowIcon extends StatelessWidget {
   final Color background;
   final Color foreground;
 
-  const RowIcon({super.key, required this.icon, required this.background, required this.foreground});
+  const RowIcon({
+    super.key,
+    required this.icon,
+    required this.background,
+    required this.foreground,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -395,7 +425,13 @@ class SettingsPage extends StatelessWidget {
                         onPressed: () => Navigator.of(context).pop(),
                       ),
                       const SizedBox(width: 4),
-                      Expanded(child: Text(title, style: Organic.headingStyle(30))),
+                      Expanded(
+                        child: Semantics(
+                          container: true,
+                          header: true,
+                          child: Text(title, style: Organic.headingStyle(30)),
+                        ),
+                      ),
                     ],
                   ),
                 ),
@@ -446,6 +482,118 @@ class SettingsCard extends StatelessWidget {
 
 /// Three small previews of the app (follow the system, light, dark); tapping
 /// one switches theme straight away.
+/// "Disc colour: from album art" switch.
+class _DiscColourRow extends StatelessWidget {
+  const _DiscColourRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    final theme = context.watch<ThemeSettings>();
+    return SettingsCard(
+      children: [
+        _SwitchRow(
+          icon: Icons.album_outlined,
+          iconBackground: c.accent2_200,
+          iconForeground: c.accent2_800,
+          title: 'Disc colour from album art',
+          subtitle: 'Songs without cover art keep the sage disc.',
+          value: theme.discFromArt,
+          onChanged: theme.setDiscFromArt,
+        ),
+      ],
+    );
+  }
+}
+
+/// "Stronger contrast" switch: the Increase Contrast palette, always on.
+class _ContrastRow extends StatelessWidget {
+  const _ContrastRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    final theme = context.watch<ThemeSettings>();
+    return Padding(
+      padding: const EdgeInsets.only(top: 10),
+      child: SettingsCard(
+        children: [
+          _SwitchRow(
+            icon: Icons.contrast_rounded,
+            iconBackground: c.accent200,
+            iconForeground: c.accent800,
+            title: 'Stronger contrast',
+            subtitle:
+                'Darker colours and outlines. Also on whenever Increase Contrast is on '
+                "in your phone's settings.",
+            value: theme.strongContrast,
+            onChanged: theme.setStrongContrast,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A settings row with a switch. To VoiceOver the whole row is one switch,
+/// named by its title, with the subtitle as its hint.
+class _SwitchRow extends StatelessWidget {
+  final IconData icon;
+  final Color iconBackground;
+  final Color iconForeground;
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SwitchRow({
+    required this.icon,
+    required this.iconBackground,
+    required this.iconForeground,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  void _set(bool to) {
+    HapticFeedback.selectionClick();
+    onChanged(to);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    return Semantics(
+      container: true,
+      toggled: value,
+      label: title,
+      hint: subtitle,
+      onTap: () => _set(!value),
+      excludeSemantics: true,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+        child: Row(
+          children: [
+            RowIcon(icon: icon, background: iconBackground, foreground: iconForeground),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                  Text(subtitle, style: TextStyle(fontSize: 12, color: c.neutral700)),
+                ],
+              ),
+            ),
+            Switch(value: value, onChanged: _set),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _ThemePicker extends StatelessWidget {
   const _ThemePicker();
 
@@ -528,12 +676,16 @@ class _ThemeOption extends StatelessWidget {
                       Icon(Icons.check_circle_rounded, size: 15, color: c.accent700),
                       const SizedBox(width: 4),
                     ],
-                    Text(
-                      label,
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w600,
-                        color: selected ? c.accent700 : c.text,
+                    // Wraps rather than spilling out at large text sizes.
+                    Flexible(
+                      child: Text(
+                        label,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: selected ? c.accent700 : c.text,
+                        ),
                       ),
                     ),
                   ],

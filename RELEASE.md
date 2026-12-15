@@ -385,3 +385,31 @@ Test on the iPhone 17:
       show, and the song is looked up again later.
 - [ ] Shazam fingerprints only need 3–12 seconds; check very short files
       (under 12 s) and files iOS can't decode don't stall the batch.
+
+## 9. Accessibility and polish
+
+Merged 16 December 2026 from `ai/2026-12-15-accessibility` (which carries
+the polish pass and layouts, `924edb3`). Uploads as a 1.1.0 TestFlight
+build like 1.1.1 and 1.1.2; `pubspec.yaml` stays 1.1.0 until release.
+- Accessibility: VoiceOver names, values and actions on every screen,
+  adjustable Mix faders, a stronger palette with Increase Contrast or
+  Settings → Stronger contrast, Reduce Motion, keyboard focus, layouts that
+  hold at 200% and the largest text size. Spec and test sheet:
+  `ACCESSIBILITY.md` (decisions D1–D3 at the end; the 1.1.0 screens are
+  its section 15).
+- Polish (see `NEXT_BUILD.md`): smoother position updates, the dock slides
+  up into the Player, haptics, Undo after removing a tag, shuffle and
+  repeat on the Player, disc colour from album art, landscape and iPad
+  layouts, the launch screen.
+- Joined with 1.1.0: the playing position comes from MusicKit on Apple
+  Music runs; shuffle and repeat are dimmed while Apple Music songs are in
+  the queue (it plays in list order); Save, Ask for a mix and the pinned
+  buttons sit in the accessible Mix layout.
+
+Test on the iPhone 17:
+- [ ] Go through `ACCESSIBILITY.md` and tick what passes.
+- [ ] Apple Music song playing: the dock and Player times move, seeking
+      works, and Shuffle / Repeat are dimmed.
+- [ ] A queue of files only: Shuffle and Repeat work on the Player.
+- [ ] App Store Connect → Accessibility: claim only the labels whose
+      sections pass (table near the end of `ACCESSIBILITY.md`).

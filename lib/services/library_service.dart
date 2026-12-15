@@ -112,15 +112,6 @@ class LibraryService {
     await file.writeAsString(jsonEncode([...folders, folder]));
   }
 
-  /// Recursively scans a folder for audio files and loads each as a [Song].
-  static Future<List<Song>> scanFolder(String folderPath) async {
-    final songs = <Song>[];
-    for (final path in await listAudioFiles(folderPath)) {
-      songs.add(await loadSongFromPath(path));
-    }
-    return songs;
-  }
-
   /// Paths of the audio files anywhere under [folderPath], without reading
   /// their metadata.
   static Future<List<String>> listAudioFiles(String folderPath) async {

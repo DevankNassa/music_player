@@ -6,6 +6,8 @@ import 'package:just_audio/just_audio.dart';
 import '../models/song.dart';
 import '../services/apple_services.dart';
 
+export 'package:just_audio/just_audio.dart' show LoopMode;
+
 /// Where the playing queue came from. Only a Mix queue follows the faders.
 enum QueueSource { library, mix }
 
@@ -44,6 +46,14 @@ class QueuePlayer extends ChangeNotifier {
   bool _runEnded = false;
   StreamSubscription<AppleMusicPlayback>? _amEvents;
 
+  /// The playing position, on its own channel. Position ticks arrive
+  /// several times a second, so they don't go through [notifyListeners]:
+  /// only the seek bar, progress rings and time labels listen to this, and
+  /// the rest of the screen stays put while a song plays. Apple Music runs
+  /// feed it from their own events.
+  final ValueNotifier<Duration> _position = ValueNotifier(Duration.zero);
+  final ValueNotifier<double> _progress = ValueNotifier(0);
+
   QueuePlayer() {
     _player.playerStateStream.listen((state) {
       if (_mixed && !_runIsAppleMusic && state.processingState == ProcessingState.completed) {
@@ -53,12 +63,31 @@ class QueuePlayer extends ChangeNotifier {
     }, onError: (_) {});
     _player.currentIndexStream.listen((index) {
       if (_mixed && !_runIsAppleMusic && index != null) _onRunMoved(index);
+      if (!_onAppleMusic) _setPosition(_player.position);
       notifyListeners();
     });
     _player.sequenceStream.listen((_) => notifyListeners());
-    _player.durationStream.listen((_) => notifyListeners());
-    _player.positionStream.listen((_) => notifyListeners());
+    _player.durationStream.listen((_) {
+      _progress.value = progress;
+      notifyListeners();
+    });
+    _player.shuffleModeEnabledStream.listen((_) => notifyListeners());
+    _player.loopModeStream.listen((_) => notifyListeners());
+    _player.positionStream.listen((position) {
+      if (!_onAppleMusic) _setPosition(position);
+    });
   }
+
+  void _setPosition(Duration position) {
+    _position.value = position;
+    _progress.value = progressAt(position);
+  }
+
+  /// Listen to this for the position; see [_position].
+  ValueListenable<Duration> get positionListenable => _position;
+
+  /// [progress], as a listenable for the progress rings.
+  ValueListenable<double> get progressListenable => _progress;
 
   List<IndexedAudioSource> get _sequence => _player.sequence;
 
@@ -96,15 +125,61 @@ class QueuePlayer extends ChangeNotifier {
   int get queueIndex => _mixed ? _mixedIndex.clamp(0, _items.length) : _player.currentIndex ?? 0;
   int get queueLength => _mixed ? _items.length : _sequence.length;
 
+  /// The playing song's place in play order (0-based): with shuffle on,
+  /// that's its place in the shuffled order, not in the list.
+  int get playOrderIndex {
+    if (_mixed) return queueIndex;
+    final index = _player.currentIndex;
+    if (index == null) return 0;
+    final order = _player.effectiveIndices;
+    final at = order.indexOf(index);
+    return at == -1 ? index : at;
+  }
+
+  /// Shuffle and repeat work on queues of files. A queue with Apple Music
+  /// songs in it plays its runs in list order, so they're off there.
+  bool get canShuffleAndRepeat => !_mixed;
+  bool get shuffle => !_mixed && _player.shuffleModeEnabled;
+  LoopMode get loopMode => _mixed ? LoopMode.off : _player.loopMode;
+
   /// How far through the current song, 0..1 (0 until the duration is known).
-  double get progress {
+  double get progress => progressAt(position);
+
+  /// [progress] for a position read from [positionListenable].
+  double progressAt(Duration position) {
     final d = duration;
     if (d <= Duration.zero) return 0;
     return (position.inMilliseconds / d.inMilliseconds).clamp(0.0, 1.0);
   }
 
-  Future<void> seek(Duration position) =>
-      _onAppleMusic ? AppleMusicService.seek(position) : _player.seek(position);
+  Future<void> setShuffle(bool on) async {
+    if (_mixed) return;
+    if (on) await _player.shuffle();
+    await _player.setShuffleModeEnabled(on);
+  }
+
+  /// Off → repeat the queue → repeat this song → off.
+  Future<void> cycleLoopMode() async {
+    if (_mixed) return;
+    await _player.setLoopMode(switch (_player.loopMode) {
+      LoopMode.off => LoopMode.all,
+      LoopMode.all => LoopMode.one,
+      LoopMode.one => LoopMode.off,
+    });
+  }
+
+  /// Turns shuffle and repeat off as a queue becomes mixed (see
+  /// [canShuffleAndRepeat]); left on, just_audio would reorder or loop a run.
+  Future<void> _endModes() async {
+    if (_player.shuffleModeEnabled) await _player.setShuffleModeEnabled(false);
+    if (_player.loopMode != LoopMode.off) await _player.setLoopMode(LoopMode.off);
+  }
+
+  Future<void> seek(Duration position) {
+    // Show the new spot straight away rather than on the next tick.
+    _setPosition(position);
+    return _onAppleMusic ? AppleMusicService.seek(position) : _player.seek(position);
+  }
 
   Future<void> setQueue(
     List<Song> queue, {
@@ -116,6 +191,7 @@ class QueuePlayer extends ChangeNotifier {
     if (queue.any((s) => s.isAppleMusic)) {
       _mixed = true;
       _items = List.unmodifiable(queue);
+      await _endModes();
       await _edit(() => _playFrom(startIndex.clamp(0, queue.length - 1)));
       return;
     }
@@ -213,6 +289,7 @@ class QueuePlayer extends ChangeNotifier {
     _expected = run.first.filePath;
     if (appleMusic) {
       _am = null;
+      _setPosition(Duration.zero);
       await _player.pause();
       _amEvents ??= AppleMusicService.events.listen(_onAppleMusicEvent);
       await AppleMusicService.play([for (final s in run) s.appleMusicId!]);
@@ -246,6 +323,7 @@ class QueuePlayer extends ChangeNotifier {
   void _onAppleMusicEvent(AppleMusicPlayback event) {
     if (!_onAppleMusic) return;
     _am = event;
+    _setPosition(event.position);
     if (event.index != _runIndex) _onRunMoved(event.index);
     if (event.ended) _onRunEnded();
     notifyListeners();
@@ -308,6 +386,7 @@ class QueuePlayer extends ChangeNotifier {
         await _player.removeAudioSourceRange(index + 1, _sequence.length);
       }
       if (index > 0) await _player.removeAudioSourceRange(0, index);
+      await _endModes();
       _mixed = true;
       _run = [current];
       _runIndex = 0;
@@ -334,6 +413,8 @@ class QueuePlayer extends ChangeNotifier {
   @override
   void dispose() {
     _amEvents?.cancel();
+    _position.dispose();
+    _progress.dispose();
     _player.dispose();
     super.dispose();
   }
