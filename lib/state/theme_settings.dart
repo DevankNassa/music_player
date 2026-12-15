@@ -10,8 +10,20 @@ import 'package:path_provider/path_provider.dart';
 /// settings.
 class ThemeSettings extends ChangeNotifier {
   ThemeMode _mode = ThemeMode.system;
+  bool _discFromArt = true;
 
   ThemeMode get mode => _mode;
+
+  /// Whether the Player's disc takes its colours from the song's cover art
+  /// (when it has any) instead of the theme's sage and clay.
+  bool get discFromArt => _discFromArt;
+
+  void setDiscFromArt(bool value) {
+    if (_discFromArt == value) return;
+    _discFromArt = value;
+    notifyListeners();
+    _save();
+  }
 
   void setMode(ThemeMode mode) {
     if (_mode == mode) return;
@@ -29,6 +41,7 @@ class ThemeSettings extends ChangeNotifier {
       if (!file.existsSync()) return;
       final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
       _mode = ThemeMode.values.asNameMap()[json['mode']] ?? ThemeMode.system;
+      _discFromArt = json['discFromArt'] as bool? ?? true;
       notifyListeners();
     } catch (_) {
       // A corrupt file just means following the system.
@@ -39,7 +52,7 @@ class ThemeSettings extends ChangeNotifier {
     try {
       final file = await _file();
       await file.parent.create(recursive: true);
-      await file.writeAsString(jsonEncode({'mode': _mode.name}));
+      await file.writeAsString(jsonEncode({'mode': _mode.name, 'discFromArt': _discFromArt}));
     } catch (_) {}
   }
 }

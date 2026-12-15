@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
+import '../layout/screen_layout.dart';
 import '../models/song.dart';
 import '../state/library_store.dart';
 import '../state/queue_player.dart';
@@ -72,107 +73,144 @@ class _QuickTagScreenState extends State<QuickTagScreen> {
       borderSide: BorderSide(color: color),
     );
 
-    return SafeArea(
-      bottom: false,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          _SongHeader(
-            song: current,
-            position: queuePlayer.queueIndex + 1,
-            total: queuePlayer.queueLength,
-          ),
-          Expanded(
-            // Tags are unlimited, so the pad scrolls between the header and
-            // the transport.
-            child: CustomScrollView(
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              slivers: [
-                const SliverPadding(padding: EdgeInsets.only(top: 2)),
-                if (arranged.pinned.isNotEmpty) ...[
-                  _padGrid([for (final tag in arranged.pinned) tile(tag)]),
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
-                      child: Row(
-                        children: [
-                          Text(
-                            tagPad.sort == TagSort.mostUsed
-                                ? 'All other tags · most used'
-                                : 'All other tags · A–Z',
-                            style: TextStyle(fontSize: 12, color: c.neutral700),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(child: Divider(height: 1, color: c.divider)),
-                        ],
+    final header = _SongHeader(
+      song: current,
+      position: queuePlayer.playOrderIndex + 1,
+      total: queuePlayer.queueLength,
+    );
+    final transport = _Transport(queuePlayer: queuePlayer);
+    // Tiles grow with larger text sizes rather than clipping the tag name.
+    final tileHeight = 72 * (MediaQuery.textScalerOf(context).scale(17) / 17).clamp(1.0, 1.7);
+
+    Widget pad(double width) {
+      // Two columns on a phone, up to four on an iPad.
+      final columns = (width / 190).floor().clamp(2, 4);
+      Widget grid(List<Widget> tiles) => _padGrid(tiles, columns, tileHeight);
+      return CustomScrollView(
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        slivers: [
+          const SliverPadding(padding: EdgeInsets.only(top: 2)),
+          if (arranged.pinned.isNotEmpty) ...[
+            grid([for (final tag in arranged.pinned) tile(tag)]),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 10),
+                child: Row(
+                  children: [
+                    Text(
+                      tagPad.sort == TagSort.mostUsed
+                          ? 'All other tags · most used'
+                          : 'All other tags · A–Z',
+                      style: TextStyle(fontSize: 12, color: c.neutral700),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(child: Divider(height: 1, color: c.divider)),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          grid([
+            for (final tag in arranged.rest) tile(tag),
+            if (_typing)
+              TextField(
+                autofocus: true,
+                textInputAction: TextInputAction.done,
+                style: const TextStyle(fontSize: 16),
+                expands: true,
+                maxLines: null,
+                textAlignVertical: TextAlignVertical.center,
+                decoration: InputDecoration(
+                  hintText: 'New tag…',
+                  border: tileBorder(c.divider),
+                  enabledBorder: tileBorder(c.divider),
+                  focusedBorder: tileBorder(c.accent),
+                ),
+                onTapOutside: (_) => setState(() => _typing = false),
+                onSubmitted: (value) {
+                  setState(() => _typing = false);
+                  addNewTag(context, current, value);
+                },
+              )
+            else
+              DashedOutline(
+                radius: 26,
+                child: Material(
+                  color: Colors.transparent,
+                  borderRadius: BorderRadius.circular(26),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => setState(() => _typing = true),
+                    hoverColor: c.accent100,
+                    highlightColor: c.accent100,
+                    child: Center(
+                      child: Text(
+                        '+ New tag',
+                        style: Organic.headingStyle(17, color: c.neutral700),
                       ),
                     ),
                   ),
-                ],
-                _padGrid([
-                  for (final tag in arranged.rest) tile(tag),
-                  if (_typing)
-                    TextField(
-                      autofocus: true,
-                      textInputAction: TextInputAction.done,
-                      style: const TextStyle(fontSize: 16),
-                      expands: true,
-                      maxLines: null,
-                      textAlignVertical: TextAlignVertical.center,
-                      decoration: InputDecoration(
-                        hintText: 'New tag…',
-                        border: tileBorder(c.divider),
-                        enabledBorder: tileBorder(c.divider),
-                        focusedBorder: tileBorder(c.accent),
-                      ),
-                      onTapOutside: (_) => setState(() => _typing = false),
-                      onSubmitted: (value) {
-                        setState(() => _typing = false);
-                        addNewTag(context, current, value);
-                      },
-                    )
-                  else
-                    DashedOutline(
-                      radius: 26,
-                      child: Material(
-                        color: Colors.transparent,
-                        borderRadius: BorderRadius.circular(26),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => setState(() => _typing = true),
-                          hoverColor: c.accent100,
-                          highlightColor: c.accent100,
-                          child: Center(
-                            child: Text(
-                              '+ New tag',
-                              style: Organic.headingStyle(17, color: c.neutral700),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ]),
-                const SliverPadding(padding: EdgeInsets.only(bottom: 14)),
-              ],
-            ),
-          ),
-          // The keyboard needs the room while a new tag is being typed.
-          if (!_typing)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-              child: _Transport(queuePlayer: queuePlayer),
-            ),
+                ),
+              ),
+          ]),
+          const SliverPadding(padding: EdgeInsets.only(bottom: 14)),
         ],
+      );
+    }
+
+    return SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (isLandscapeBox(constraints)) {
+            // Landscape: the pad gets the full height on the left; the song
+            // and the transport share a column on the right.
+            const sideWidth = 300.0;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: pad(constraints.maxWidth - sideWidth),
+                  ),
+                ),
+                SizedBox(
+                  width: sideWidth,
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.fromLTRB(0, 0, 12, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [header, if (!_typing) transport],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              header,
+              // Tags are unlimited, so the pad scrolls between the header
+              // and the transport.
+              Expanded(child: pad(constraints.maxWidth)),
+              // The keyboard needs the room while a new tag is being typed.
+              if (!_typing)
+                Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: transport),
+            ],
+          );
+        },
       ),
     );
   }
 
-  static Widget _padGrid(List<Widget> tiles) => SliverPadding(
+  static Widget _padGrid(List<Widget> tiles, int columns, double tileHeight) => SliverPadding(
     padding: const EdgeInsets.symmetric(horizontal: 14),
     sliver: SliverGrid(
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2,
-        mainAxisExtent: 72,
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: columns,
+        mainAxisExtent: tileHeight,
         mainAxisSpacing: 10,
         crossAxisSpacing: 10,
       ),
@@ -228,21 +266,25 @@ class _SongHeader extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 12),
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            height: 30,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: count == 0 ? c.surface : c.accent2_200,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: Text(
-              '$count on this song',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: count == 0 ? c.neutral700 : c.accent2_800,
+          Flexible(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              constraints: const BoxConstraints(minHeight: 30),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: count == 0 ? c.surface : c.accent2_200,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                '$count on this song',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: count == 0 ? c.neutral700 : c.accent2_800,
+                ),
               ),
             ),
           ),
@@ -361,12 +403,15 @@ class _Transport extends StatelessWidget {
                 color: c.onCard,
                 size: 56,
                 iconSize: 30,
-                onPressed: queuePlayer.hasPrevious ? queuePlayer.previous : null,
+                onPressed: withHaptic(
+                  queuePlayer.hasPrevious ? queuePlayer.previous : null,
+                  HapticFeedback.lightImpact,
+                ),
               ),
               RingPlayButton(
                 size: 72,
                 innerSize: 58,
-                progress: queuePlayer.progress,
+                progress: queuePlayer.progressListenable,
                 playing: queuePlayer.isPlaying,
                 onPressed: queuePlayer.togglePlayPause,
               ),
@@ -376,7 +421,10 @@ class _Transport extends StatelessWidget {
                 color: c.onCard,
                 size: 56,
                 iconSize: 30,
-                onPressed: queuePlayer.hasNext ? queuePlayer.next : null,
+                onPressed: withHaptic(
+                  queuePlayer.hasNext ? queuePlayer.next : null,
+                  HapticFeedback.lightImpact,
+                ),
               ),
             ],
           ),

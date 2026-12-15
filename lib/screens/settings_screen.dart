@@ -70,6 +70,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       children: [
         const SectionHeader('Appearance'),
         const _ThemePicker(),
+        const SizedBox(height: 10),
+        const _DiscColourRow(),
         SectionHeader(
           'Music folders',
           padding: const EdgeInsets.fromLTRB(8, 12, 8, 0),
@@ -334,6 +336,58 @@ class SettingsCard extends StatelessWidget {
 
 /// Three small previews of the app (follow the system, light, dark); tapping
 /// one switches theme straight away.
+/// "Disc colour: from album art" switch.
+class _DiscColourRow extends StatelessWidget {
+  const _DiscColourRow();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    final theme = context.watch<ThemeSettings>();
+    return SettingsCard(
+      children: [
+        MergeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 6, 8),
+            child: Row(
+              children: [
+                _RowIcon(
+                  icon: Icons.album_outlined,
+                  background: c.accent2_200,
+                  foreground: c.accent2_800,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Disc colour from album art',
+                        style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                      ),
+                      Text(
+                        'Songs without cover art keep the sage disc.',
+                        style: TextStyle(fontSize: 12, color: c.neutral700),
+                      ),
+                    ],
+                  ),
+                ),
+                Switch(
+                  value: theme.discFromArt,
+                  onChanged: (value) {
+                    HapticFeedback.selectionClick();
+                    theme.setDiscFromArt(value);
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
 class _ThemePicker extends StatelessWidget {
   const _ThemePicker();
 

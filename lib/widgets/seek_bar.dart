@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../state/queue_player.dart';
 import '../theme/organic.dart';
@@ -41,13 +42,32 @@ class _SeekBarState extends State<SeekBar> {
     widget.queuePlayer.seek(duration * fraction);
   }
 
+  void _grab(double fraction) {
+    HapticFeedback.selectionClick();
+    setState(() => _dragFraction = fraction);
+  }
+
+  void _release(double fraction) {
+    HapticFeedback.selectionClick();
+    _seekTo(fraction);
+    setState(() => _dragFraction = null);
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Only this bar rebuilds on each position tick.
+    return ValueListenableBuilder<Duration>(
+      valueListenable: widget.queuePlayer.positionListenable,
+      builder: (context, position, _) => _build(context, position),
+    );
+  }
+
+  Widget _build(BuildContext context, Duration livePosition) {
     final c = Organic.of(context);
     final queuePlayer = widget.queuePlayer;
     final duration = queuePlayer.duration;
-    final fraction = _dragFraction ?? queuePlayer.progress;
-    final position = _dragFraction == null ? queuePlayer.position : duration * fraction;
+    final fraction = _dragFraction ?? queuePlayer.progressAt(livePosition);
+    final position = _dragFraction == null ? livePosition : duration * fraction;
     final remaining = duration - position;
     final dark = widget.dark;
     final trackHeight = dark ? 6.0 : 8.0;
@@ -71,17 +91,12 @@ class _SeekBarState extends State<SeekBar> {
                 behavior: HitTestBehavior.opaque,
                 onTapUp: _seekable ? (d) => _seekTo(_fractionAt(d.localPosition, width)) : null,
                 onHorizontalDragStart: _seekable
-                    ? (d) => setState(() => _dragFraction = _fractionAt(d.localPosition, width))
+                    ? (d) => _grab(_fractionAt(d.localPosition, width))
                     : null,
                 onHorizontalDragUpdate: _seekable
                     ? (d) => setState(() => _dragFraction = _fractionAt(d.localPosition, width))
                     : null,
-                onHorizontalDragEnd: _seekable
-                    ? (_) {
-                        _seekTo(_dragFraction ?? fraction);
-                        setState(() => _dragFraction = null);
-                      }
-                    : null,
+                onHorizontalDragEnd: _seekable ? (_) => _release(_dragFraction ?? fraction) : null,
                 onHorizontalDragCancel: () => setState(() => _dragFraction = null),
                 child: SizedBox(
                   height: dark ? 22 : 24,

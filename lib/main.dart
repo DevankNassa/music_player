@@ -18,6 +18,7 @@ import 'state/queue_player.dart';
 import 'state/tag_pad_settings.dart';
 import 'state/theme_settings.dart';
 import 'theme/organic.dart';
+import 'widgets/launch_mark.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -123,7 +124,7 @@ class InstantPlaylistApp extends StatelessWidget {
             value: organicOverlayStyle(Organic.of(context)),
             child: child!,
           ),
-          home: const HomeScreen(),
+          home: const LaunchCover(child: HomeScreen()),
         ),
       ),
     );

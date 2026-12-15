@@ -183,6 +183,15 @@ class _LibraryScreenState extends State<LibraryScreen> {
                 ],
               ),
             ),
+          if (libraryStore.isScanning && libraryStore.scanTotal > 0 && !_searching)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 0, 14, 8),
+              child: Text(
+                'Reading your music folder… '
+                '${libraryStore.scanDone} of ${libraryStore.scanTotal}',
+                style: TextStyle(fontSize: 13, color: c.accent700, fontWeight: FontWeight.w600),
+              ),
+            ),
           if (library.isNotEmpty && !_searching)
             Padding(
               padding: const EdgeInsets.fromLTRB(22, 0, 14, 10),
@@ -207,17 +216,17 @@ class _LibraryScreenState extends State<LibraryScreen> {
               ),
             ),
           Expanded(
-            child: library.isEmpty
+            child: library.isEmpty && (_loading || libraryStore.isScanning)
+                ? const _PlaceholderRows()
+                : library.isEmpty
                 ? Center(
-                    child: _loading
-                        ? const CircularProgressIndicator()
-                        : EmptyState(
-                            title: 'Your library is empty',
-                            text: Platform.isIOS || Platform.isAndroid
-                                ? 'No songs yet. Tap + Add to choose your music\n'
-                                      'folder, e.g. your Syncthing folder.'
-                                : 'No songs yet. Tap + Add to add some.',
-                          ),
+                    child: EmptyState(
+                      title: 'Your library is empty',
+                      text: Platform.isIOS || Platform.isAndroid
+                          ? 'No songs yet. Tap + Add to choose your music\n'
+                                'folder, e.g. your Syncthing folder.'
+                          : 'No songs yet. Tap + Add to add some.',
+                    ),
                   )
                 : songs.isEmpty
                 ? Padding(
@@ -346,6 +355,58 @@ class _SongRow extends StatelessWidget {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Soft rows that pulse where songs will appear while a folder is read.
+class _PlaceholderRows extends StatelessWidget {
+  const _PlaceholderRows();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = Organic.of(context);
+    Widget bar(double width, double height) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(color: c.neutral200, borderRadius: BorderRadius.circular(999)),
+    );
+    return Semantics(
+      label: 'Loading songs',
+      child: Shimmer(
+        child: ListView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          children: [
+            for (final width in const [0.62, 0.48, 0.7, 0.55, 0.4, 0.66, 0.5])
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 12),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(color: c.neutral200, shape: BoxShape.circle),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: LayoutBuilder(
+                        builder: (context, constraints) => Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            bar(constraints.maxWidth * width, 14),
+                            const SizedBox(height: 8),
+                            bar(constraints.maxWidth * width * 0.6, 10),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );

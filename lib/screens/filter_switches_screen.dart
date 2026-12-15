@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import '../layout/screen_layout.dart';
 import '../models/filter_switch.dart';
 import '../models/song.dart';
 import '../state/filtering.dart';
@@ -112,94 +113,118 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     final unassigned = allTags.where((t) => !_switches.any((s) => s.tag == t)).toList();
     final slotsLeft = _switches.where((s) => s.tag == null).length;
 
-    return SafeArea(
-      bottom: false,
-      child: ListView(
-        padding: EdgeInsets.only(
-          bottom: queuePlayer.currentSong == null ? 24 : NowPlayingBar.dockClearance + 12,
-        ),
+    final bottomPadding = queuePlayer.currentSong == null ? 24.0 : NowPlayingBar.dockClearance + 12;
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(22, 12, 14, 0),
+      child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 12, 14, 0),
-            child: Row(
-              children: [
-                Expanded(child: Text('Mix', style: Organic.headingStyle(30))),
-                TextButton.icon(
-                  onPressed: slotsLeft == _switchCount ? null : _reset,
-                  icon: const Icon(Icons.restart_alt_rounded, size: 18),
-                  label: const Text('Reset'),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
-            padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
-            decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(32)),
-            child: Row(
-              children: [
-                for (final sw in _switches)
-                  Expanded(
-                    child: _Fader(
-                      sw: sw,
-                      onChanged: (position) => _setPosition(sw, position),
-                      onClear: () => _toggleTag(sw.tag!),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-            child: _MixSentence(switches: _switches, onCycle: _cycle),
-          ),
-          _ResultsCard(
-            matches: matches,
-            queuePlayer: queuePlayer,
-            expanded: _resultsExpanded,
-            onToggle: () => setState(() => _resultsExpanded = !_resultsExpanded),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
-            child: Text(
-              allTags.isEmpty
-                  ? 'No tags yet. Tag some songs in the Tag tab first.'
-                  : 'Patch a tag into a free fader · $slotsLeft of $_switchCount free'
-                        '${slotsLeft < _switchCount ? ' · long-press a fader to free it' : ''}',
-              style: TextStyle(fontSize: 12, color: c.neutral700),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
-            child: Wrap(
-              spacing: 6,
-              runSpacing: 6,
-              children: [
-                for (final tag in unassigned)
-                  Material(
-                    color: Colors.transparent,
-                    shape: StadiumBorder(side: BorderSide(color: c.accent)),
-                    clipBehavior: Clip.antiAlias,
-                    child: InkWell(
-                      onTap: () => _toggleTag(tag),
-                      hoverColor: c.accent100,
-                      child: Container(
-                        height: 28,
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Center(
-                          widthFactor: 1,
-                          child: Text(
-                            '+ $tag',
-                            style: TextStyle(fontSize: 12, letterSpacing: 0.24, color: c.accent),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
+          Expanded(child: Text('Mix', style: Organic.headingStyle(30))),
+          TextButton.icon(
+            onPressed: slotsLeft == _switchCount ? null : _reset,
+            icon: const Icon(Icons.restart_alt_rounded, size: 18),
+            label: const Text('Reset'),
           ),
         ],
+      ),
+    );
+    final faders = Container(
+      margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
+      padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
+      decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(32)),
+      child: Row(
+        children: [
+          for (final sw in _switches)
+            Expanded(
+              child: _Fader(
+                sw: sw,
+                onChanged: (position) => _setPosition(sw, position),
+                onClear: () => _toggleTag(sw.tag!),
+              ),
+            ),
+        ],
+      ),
+    );
+    final sentence = Padding(
+      padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
+      child: _MixSentence(switches: _switches, onCycle: _cycle),
+    );
+    final results = _ResultsCard(
+      matches: matches,
+      queuePlayer: queuePlayer,
+      expanded: _resultsExpanded,
+      onToggle: () => setState(() => _resultsExpanded = !_resultsExpanded),
+    );
+    final hint = Padding(
+      padding: const EdgeInsets.fromLTRB(22, 14, 22, 0),
+      child: Text(
+        allTags.isEmpty
+            ? 'No tags yet. Tag some songs in the Tag tab first.'
+            : 'Patch a tag into a free fader · $slotsLeft of $_switchCount free'
+                  '${slotsLeft < _switchCount ? ' · long-press a fader to free it' : ''}',
+        style: TextStyle(fontSize: 12, color: c.neutral700),
+      ),
+    );
+    final tagChips = Padding(
+      padding: const EdgeInsets.fromLTRB(22, 6, 22, 0),
+      child: Wrap(
+        spacing: 6,
+        runSpacing: 6,
+        children: [
+          for (final tag in unassigned)
+            Material(
+              color: Colors.transparent,
+              shape: StadiumBorder(side: BorderSide(color: c.accent)),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: () => _toggleTag(tag),
+                hoverColor: c.accent100,
+                child: Container(
+                  height: 28,
+                  padding: const EdgeInsets.symmetric(horizontal: 10),
+                  child: Center(
+                    widthFactor: 1,
+                    child: Text(
+                      '+ $tag',
+                      style: TextStyle(fontSize: 12, letterSpacing: 0.24, color: c.accent),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+
+    return SafeArea(
+      bottom: false,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Landscape and wide panes: the faders and the tags to patch on
+          // the left, the sentence and the results beside them.
+          if (isLandscapeBox(constraints) || constraints.maxWidth >= 900) {
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: ListView(
+                    padding: const EdgeInsets.only(bottom: 24),
+                    children: [header, faders, hint, tagChips],
+                  ),
+                ),
+                Expanded(
+                  child: ListView(
+                    padding: EdgeInsets.only(top: 44, bottom: bottomPadding),
+                    children: [sentence, results],
+                  ),
+                ),
+              ],
+            );
+          }
+          return ListView(
+            padding: EdgeInsets.only(bottom: bottomPadding),
+            children: [header, faders, sentence, results, hint, tagChips],
+          );
+        },
       ),
     );
   }
@@ -362,17 +387,23 @@ class _MixSentence extends StatelessWidget {
       );
     }
 
+    final hasIncludes = required.isNotEmpty || anyOf.isNotEmpty;
+
     return Text.rich(
       TextSpan(
         style: style,
         children: [
-          const TextSpan(text: 'Play songs tagged '),
-          if (required.isEmpty && anyOf.isEmpty) TextSpan(text: 'anything', style: muted),
-          for (final sw in required) chip(sw),
-          if (anyOf.isNotEmpty) TextSpan(text: required.isEmpty ? 'any of ' : ' and any of '),
-          for (final sw in anyOf) chip(sw),
-          const TextSpan(text: ' but never '),
-          if (excluded.isEmpty) TextSpan(text: 'nothing', style: muted),
+          if (!hasIncludes) ...[
+            const TextSpan(text: 'Play '),
+            TextSpan(text: 'every song', style: muted),
+            if (excluded.isNotEmpty) const TextSpan(text: ' except ones tagged '),
+          ] else ...[
+            const TextSpan(text: 'Play songs tagged '),
+            for (final sw in required) chip(sw),
+            if (anyOf.isNotEmpty) TextSpan(text: required.isEmpty ? 'any of ' : ' and any of '),
+            for (final sw in anyOf) chip(sw),
+            if (excluded.isNotEmpty) const TextSpan(text: ' but never '),
+          ],
           for (final sw in excluded) chip(sw),
           const TextSpan(text: '.'),
         ],
@@ -404,43 +435,62 @@ class _ResultsCard extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 52),
-            child: Row(
-              children: [
-                Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onToggle,
-                    child: Row(
-                      children: [
-                        Text(
-                          '${matches.length}',
-                          style: Organic.headingStyle(30, height: 1, color: c.accent700),
-                        ),
-                        const SizedBox(width: 8),
-                        Text(
-                          '${matches.length == 1 ? 'song' : 'songs'} match',
-                          style: const TextStyle(fontSize: 14),
-                        ),
-                        const SizedBox(width: 8),
-                        AnimatedRotation(
-                          turns: expanded ? 0.5 : 0,
-                          duration: const Duration(milliseconds: 180),
-                          child: const Icon(Icons.expand_more_rounded, size: 22),
-                        ),
-                      ],
+          Builder(
+            builder: (context) {
+              final toggle = GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onToggle,
+                child: Row(
+                  children: [
+                    Text(
+                      '${matches.length}',
+                      style: Organic.headingStyle(30, height: 1, color: c.accent700),
                     ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        '${matches.length == 1 ? 'song' : 'songs'} match',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    AnimatedRotation(
+                      turns: expanded ? 0.5 : 0,
+                      duration: const Duration(milliseconds: 180),
+                      child: const Icon(Icons.expand_more_rounded, size: 22),
+                    ),
+                  ],
+                ),
+              );
+              final playAll = FilledButton(
+                onPressed: matches.isEmpty
+                    ? null
+                    : () => queuePlayer.setQueue(matches, source: QueueSource.mix),
+                child: const Text('Play all'),
+              );
+              // At the largest text sizes the button goes under the count
+              // instead of squeezing it.
+              if (MediaQuery.textScalerOf(context).scale(14) > 24) {
+                return Padding(
+                  padding: const EdgeInsets.only(right: 10, bottom: 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [toggle, const SizedBox(height: 6), playAll],
                   ),
+                );
+              }
+              return ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Row(
+                  children: [
+                    Expanded(child: toggle),
+                    playAll,
+                  ],
                 ),
-                FilledButton(
-                  onPressed: matches.isEmpty
-                      ? null
-                      : () => queuePlayer.setQueue(matches, source: QueueSource.mix),
-                  child: const Text('Play all'),
-                ),
-              ],
-            ),
+              );
+            },
           ),
           if (expanded)
             Padding(

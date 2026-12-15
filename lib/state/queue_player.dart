@@ -5,6 +5,8 @@ import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
 
+export 'package:just_audio/just_audio.dart' show LoopMode;
+
 /// Where the playing queue came from. Only a Mix queue follows the faders.
 enum QueueSource { library, mix }
 
@@ -22,13 +24,39 @@ class QueuePlayer extends ChangeNotifier {
   /// Playlist edits are applied one at a time, in order.
   Future<void> _edits = Future.value();
 
+  /// The playing position, on its own channel. Position ticks arrive
+  /// several times a second, so they don't go through [notifyListeners]:
+  /// only the seek bar, progress rings and time labels listen to this, and
+  /// the rest of the screen stays put while a song plays.
+  final ValueNotifier<Duration> _position = ValueNotifier(Duration.zero);
+  final ValueNotifier<double> _progress = ValueNotifier(0);
+
   QueuePlayer() {
     _player.playerStateStream.listen((_) => notifyListeners(), onError: (_) {});
-    _player.currentIndexStream.listen((_) => notifyListeners());
+    _player.currentIndexStream.listen((_) {
+      _setPosition(_player.position);
+      notifyListeners();
+    });
     _player.sequenceStream.listen((_) => notifyListeners());
-    _player.durationStream.listen((_) => notifyListeners());
-    _player.positionStream.listen((_) => notifyListeners());
+    _player.durationStream.listen((_) {
+      _progress.value = progress;
+      notifyListeners();
+    });
+    _player.shuffleModeEnabledStream.listen((_) => notifyListeners());
+    _player.loopModeStream.listen((_) => notifyListeners());
+    _player.positionStream.listen(_setPosition);
   }
+
+  void _setPosition(Duration position) {
+    _position.value = position;
+    _progress.value = progressAt(position);
+  }
+
+  /// Listen to this for the position; see [_position].
+  ValueListenable<Duration> get positionListenable => _position;
+
+  /// [progress], as a listenable for the progress rings.
+  ValueListenable<double> get progressListenable => _progress;
 
   List<IndexedAudioSource> get _sequence => _player.sequence;
 
@@ -50,14 +78,46 @@ class QueuePlayer extends ChangeNotifier {
   int get queueIndex => _player.currentIndex ?? 0;
   int get queueLength => _sequence.length;
 
+  /// The playing song's place in play order (0-based): with shuffle on,
+  /// that's its place in the shuffled order, not in the list.
+  int get playOrderIndex {
+    final index = _player.currentIndex;
+    if (index == null) return 0;
+    final order = _player.effectiveIndices;
+    final at = order.indexOf(index);
+    return at == -1 ? index : at;
+  }
+
+  bool get shuffle => _player.shuffleModeEnabled;
+  LoopMode get loopMode => _player.loopMode;
+
   /// How far through the current song, 0..1 (0 until the duration is known).
-  double get progress {
+  double get progress => progressAt(position);
+
+  /// [progress] for a position read from [positionListenable].
+  double progressAt(Duration position) {
     final d = duration;
     if (d <= Duration.zero) return 0;
     return (position.inMilliseconds / d.inMilliseconds).clamp(0.0, 1.0);
   }
 
-  Future<void> seek(Duration position) => _player.seek(position);
+  Future<void> setShuffle(bool on) async {
+    if (on) await _player.shuffle();
+    await _player.setShuffleModeEnabled(on);
+  }
+
+  /// Off → repeat the queue → repeat this song → off.
+  Future<void> cycleLoopMode() => _player.setLoopMode(switch (_player.loopMode) {
+    LoopMode.off => LoopMode.all,
+    LoopMode.all => LoopMode.one,
+    LoopMode.one => LoopMode.off,
+  });
+
+  Future<void> seek(Duration position) {
+    // Show the new spot straight away rather than on the next tick.
+    _setPosition(position);
+    return _player.seek(position);
+  }
 
   Future<void> setQueue(
     List<Song> queue, {
@@ -138,6 +198,8 @@ class QueuePlayer extends ChangeNotifier {
 
   @override
   void dispose() {
+    _position.dispose();
+    _progress.dispose();
     _player.dispose();
     super.dispose();
   }

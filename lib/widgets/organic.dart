@@ -245,9 +245,13 @@ class RoundIconButton extends StatelessWidget {
   final Color? color;
   final List<BoxShadow>? shadow;
 
+  /// Drawn in place of [icon] when given, e.g. a [PlayPauseIcon].
+  final Widget? child;
+
   const RoundIconButton({
     super.key,
     required this.icon,
+    this.child,
     required this.tooltip,
     required this.onPressed,
     required this.size,
@@ -293,7 +297,10 @@ class RoundIconButton extends StatelessWidget {
                 highlightColor: kind == RoundButtonKind.primary
                     ? c.accent600
                     : ink.withValues(alpha: 0.14),
-                child: Icon(icon, size: iconSize, color: fg),
+                child: IconTheme.merge(
+                  data: IconThemeData(size: iconSize, color: fg),
+                  child: child ?? Icon(icon, size: iconSize, color: fg),
+                ),
               ),
             ),
           ),
@@ -473,4 +480,162 @@ class SectionHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Wraps [action] so it fires [haptic] first; null stays null, so disabled
+/// buttons stay disabled.
+VoidCallback? withHaptic(VoidCallback? action, void Function() haptic) {
+  if (action == null) return null;
+  return () {
+    haptic();
+    action();
+  };
+}
+
+/// Play and pause icons that turn into each other with a small bounce.
+/// Size and colour come from the surrounding [IconTheme] unless given.
+class PlayPauseIcon extends StatelessWidget {
+  final bool playing;
+  final double? size;
+  final Color? color;
+
+  const PlayPauseIcon({super.key, required this.playing, this.size, this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 260),
+      switchInCurve: Curves.easeOutBack,
+      switchOutCurve: Curves.easeIn,
+      transitionBuilder: (child, animation) => RotationTransition(
+        turns: Tween(begin: -0.25, end: 0.0).animate(animation),
+        child: ScaleTransition(scale: animation, child: child),
+      ),
+      child: Icon(
+        playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+        key: ValueKey(playing),
+        size: size,
+        color: color,
+      ),
+    );
+  }
+}
+
+/// One line of text that, when it's too long for its box, drifts slowly to
+/// its end and back instead of being cut off.
+class MarqueeText extends StatefulWidget {
+  final String text;
+  final TextStyle? style;
+
+  const MarqueeText(this.text, {super.key, this.style});
+
+  @override
+  State<MarqueeText> createState() => _MarqueeTextState();
+}
+
+class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStateMixin {
+  late final AnimationController _drift = AnimationController(vsync: this);
+  double _overflow = 0;
+
+  /// Roughly 30 pt a second, with a pause at each end.
+  void _sync(double overflow) {
+    if (overflow == _overflow) return;
+    _overflow = overflow;
+    if (overflow <= 0 || MediaQuery.disableAnimationsOf(context)) {
+      _drift.stop();
+      _drift.value = 0;
+      return;
+    }
+    _drift.duration = Duration(milliseconds: (overflow / 30 * 1000).round() + 1600);
+    _drift.repeat(reverse: true);
+  }
+
+  @override
+  void dispose() {
+    _drift.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style.merge(widget.style);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(text: widget.text, style: style),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final overflow = painter.width - constraints.maxWidth;
+        final height = painter.height;
+        painter.dispose();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _sync(overflow);
+        });
+        final text = Text(widget.text, style: style, maxLines: 1, softWrap: false);
+        if (overflow <= 0) return text;
+        return SizedBox(
+          height: height,
+          child: ClipRect(
+            child: AnimatedBuilder(
+              animation: _drift,
+              builder: (context, child) {
+                // Hold still for the first and last 20% of each sweep.
+                final t = Curves.easeInOut.transform(((_drift.value - 0.2) / 0.6).clamp(0.0, 1.0));
+                return Transform.translate(offset: Offset(-overflow * t, 0), child: child);
+              },
+              child: OverflowBox(
+                alignment: Alignment.centerLeft,
+                maxWidth: double.infinity,
+                child: text,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// A soft block that pulses while content loads, standing in for a row.
+class Shimmer extends StatefulWidget {
+  final Widget child;
+
+  const Shimmer({super.key, required this.child});
+
+  @override
+  State<Shimmer> createState() => _ShimmerState();
+}
+
+class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
+  late final AnimationController _pulse = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 1100),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _pulse.value = 0.5;
+    } else if (!_pulse.isAnimating) {
+      _pulse.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: Tween(
+      begin: 0.45,
+      end: 1.0,
+    ).animate(CurvedAnimation(parent: _pulse, curve: Curves.easeInOut)),
+    child: widget.child,
+  );
 }

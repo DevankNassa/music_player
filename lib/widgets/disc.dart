@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../theme/organic.dart';
 import 'organic.dart';
@@ -25,8 +27,13 @@ class DiscPainter extends CustomPainter {
   final Color? grooveColor;
   final Color? shineColor;
 
-  const DiscPainter({
+  /// Repaints (without rebuilding) when this changes; [progressOf] then
+  /// reads the ring's fill from it. Used for the live progress rings.
+  final ValueListenable<double>? progressListenable;
+
+  DiscPainter({
     this.progress,
+    this.progressListenable,
     this.ringWidth = 0,
     this.ringColor,
     this.ringTrackColor,
@@ -35,7 +42,7 @@ class DiscPainter extends CustomPainter {
     required this.holeColor,
     this.grooveColor,
     this.shineColor,
-  });
+  }) : super(repaint: progressListenable);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -44,7 +51,7 @@ class DiscPainter extends CustomPainter {
     final fill = Paint()..isAntiAlias = true;
 
     var discRadius = outer;
-    final p = progress;
+    final p = progressListenable?.value ?? progress;
     if (p != null && ringWidth > 0) {
       canvas.drawCircle(center, outer, fill..color = ringTrackColor!);
       canvas.drawArc(
@@ -93,6 +100,7 @@ class DiscPainter extends CustomPainter {
   @override
   bool shouldRepaint(DiscPainter old) =>
       old.progress != progress ||
+      old.progressListenable != progressListenable ||
       old.ringColor != ringColor ||
       old.ringTrackColor != ringTrackColor ||
       old.holeColor != holeColor ||
@@ -134,21 +142,49 @@ class _LabelPainter extends CustomPainter {
   bool shouldRepaint(_LabelPainter old) => old.color != color || old.ink != ink || old.hole != hole;
 }
 
-/// A sage record with a clay label, in the current theme's colours. The
-/// label turns by [turns] (an animation in whole revolutions) if given.
+/// Colours for a record taken from a song's cover art: [grooves] for the
+/// vinyl bands, [label] for the paper label in the middle.
+@immutable
+class DiscPalette {
+  final Color grooves;
+  final Color label;
+
+  const DiscPalette({required this.grooves, required this.label});
+
+  @override
+  bool operator ==(Object other) =>
+      other is DiscPalette && other.grooves == grooves && other.label == label;
+
+  @override
+  int get hashCode => Object.hash(grooves, label);
+}
+
+/// A sage record with a clay label, in the current theme's colours, or in
+/// a song's cover-art [palette]. The label turns by [turns] (an animation
+/// in whole revolutions) if given.
 class RecordDisc extends StatelessWidget {
   final double size;
   final Animation<double>? turns;
+  final DiscPalette? palette;
 
-  const RecordDisc({super.key, required this.size, this.turns});
+  const RecordDisc({super.key, required this.size, this.turns, this.palette});
 
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    final art = palette;
+    // Two shades of the art's colour stand in for the sage bands.
+    final (outerBand, innerBand) = art == null
+        ? (c.accent2_400, c.accent2_300)
+        : (art.grooves, Color.lerp(art.grooves, c.isDark ? Colors.black : Colors.white, 0.22)!);
     // Proportions from mock 4a: 300 disc, 26px grooves.
     final label = CustomPaint(
       size: Size.square(size * 0.36),
-      painter: _LabelPainter(color: c.accent, ink: c.bg.withValues(alpha: 0.8), hole: c.bg),
+      painter: _LabelPainter(
+        color: art?.label ?? c.accent,
+        ink: c.bg.withValues(alpha: 0.8),
+        hole: c.bg,
+      ),
     );
     return SizedBox.square(
       dimension: size,
@@ -160,10 +196,10 @@ class RecordDisc extends StatelessWidget {
               size: Size.square(size),
               painter: DiscPainter(
                 bands: [
-                  (1, c.accent2_400),
-                  (124 / 150, c.accent2_300),
-                  (98 / 150, c.accent2_400),
-                  (72 / 150, c.accent2_300),
+                  (1, outerBand),
+                  (124 / 150, innerBand),
+                  (98 / 150, outerBand),
+                  (72 / 150, innerBand),
                 ],
                 holeFraction: 0,
                 holeColor: c.bg,
@@ -183,10 +219,17 @@ class RecordDisc extends StatelessWidget {
 /// [spinning] and holds its angle when paused.
 class PlayerDisc extends StatefulWidget {
   final double size;
-  final double progress;
+  final ValueListenable<double> progress;
   final bool spinning;
+  final DiscPalette? palette;
 
-  const PlayerDisc({super.key, required this.size, required this.progress, this.spinning = false});
+  const PlayerDisc({
+    super.key,
+    required this.size,
+    required this.progress,
+    this.spinning = false,
+    this.palette,
+  });
 
   @override
   State<PlayerDisc> createState() => _PlayerDiscState();
@@ -239,7 +282,7 @@ class _PlayerDiscState extends State<PlayerDisc> with SingleTickerProviderStateM
           CustomPaint(
             size: Size.square(size),
             painter: DiscPainter(
-              progress: widget.progress,
+              progressListenable: widget.progress,
               ringWidth: ringWidth,
               ringColor: c.accent,
               ringTrackColor: c.isDark ? c.accent300 : c.accent200,
@@ -248,7 +291,16 @@ class _PlayerDiscState extends State<PlayerDisc> with SingleTickerProviderStateM
               holeColor: c.bg,
             ),
           ),
-          RecordDisc(size: size - 2 * ringWidth, turns: _turns),
+          // Cross-fades to the next song's colours.
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 400),
+            child: RecordDisc(
+              key: ValueKey(widget.palette),
+              size: size - 2 * ringWidth,
+              turns: _turns,
+              palette: widget.palette,
+            ),
+          ),
         ],
       ),
     );
@@ -257,17 +309,17 @@ class _PlayerDiscState extends State<PlayerDisc> with SingleTickerProviderStateM
 
 /// A thin progress arc around the edge of its box.
 class _RingPainter extends CustomPainter {
-  final double progress;
+  final ValueListenable<double> progress;
   final double width;
   final Color color;
   final Color track;
 
-  const _RingPainter({
+  _RingPainter({
     required this.progress,
     required this.width,
     required this.color,
     required this.track,
-  });
+  }) : super(repaint: progress);
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -281,11 +333,12 @@ class _RingPainter extends CustomPainter {
       ..strokeCap = StrokeCap.round
       ..strokeWidth = width;
     canvas.drawArc(rect, 0, 2 * math.pi, false, stroke..color = track);
-    if (progress > 0) {
+    final fraction = progress.value;
+    if (fraction > 0) {
       canvas.drawArc(
         rect,
         -math.pi / 2,
-        2 * math.pi * progress.clamp(0.0, 1.0),
+        2 * math.pi * fraction.clamp(0.0, 1.0),
         false,
         stroke..color = color,
       );
@@ -302,7 +355,7 @@ class _RingPainter extends CustomPainter {
 class RingPlayButton extends StatelessWidget {
   final double size;
   final double innerSize;
-  final double progress;
+  final ValueListenable<double> progress;
   final bool playing;
   final VoidCallback onPressed;
 
@@ -325,7 +378,10 @@ class RingPlayButton extends StatelessWidget {
         scale: 0.9,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: onPressed,
+          onTap: () {
+            HapticFeedback.mediumImpact();
+            onPressed();
+          },
           child: CustomPaint(
             painter: _RingPainter(
               progress: progress,
@@ -340,8 +396,8 @@ class RingPlayButton extends StatelessWidget {
                   width: innerSize,
                   height: innerSize,
                   decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-                  child: Icon(
-                    playing ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  child: PlayPauseIcon(
+                    playing: playing,
                     size: innerSize * 0.52,
                     color: c.isDark ? c.bg : c.onCard,
                   ),
