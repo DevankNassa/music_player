@@ -57,3 +57,16 @@ Mockups: the "Polish" and "Screen sizes" pages of the design canvas
    Dark theme contrast was already passing.
 - Regenerate the launch image after changing `LaunchMark`:
   `flutter test test/render_launch_image_test.dart --dart-define=RENDER_LAUNCH=true`
+
+## 4. Accessibility — built 2026-12-16, needs a device check
+
+- Asked 2026-12-15: build in accessibility, with a test spec to mark later,
+  including what the Mix faders need.
+- Spec and test sheet: [ACCESSIBILITY.md](ACCESSIBILITY.md). Every item has
+  an ID and a box to tick; open questions are D1–D3 at the end.
+- Built: VoiceOver names, values and actions on every screen; faders are
+  adjustable (swipe up/down, double-tap steps, Actions rotor, announcements);
+  a stronger palette with Increase Contrast or Settings → Stronger contrast;
+  Reduce Motion; keyboard focus rings and shortcuts; layouts that hold at
+  200% and the largest text size.
+- Automated: `flutter test test/accessibility_test.dart`.

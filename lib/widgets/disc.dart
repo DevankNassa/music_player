@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../theme/organic.dart';
+import 'accessibility.dart';
 import 'organic.dart';
 
 /// Paints the record disc from the mocks: an optional progress ring
@@ -371,35 +372,44 @@ class RingPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    void press() {
+      HapticFeedback.mediumImpact();
+      onPressed();
+    }
+
     return Semantics(
+      container: true,
       button: true,
       label: playing ? 'Pause' : 'Play',
-      child: PressScale(
-        scale: 0.9,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () {
-            HapticFeedback.mediumImpact();
-            onPressed();
-          },
-          child: CustomPaint(
-            painter: _RingPainter(
-              progress: progress,
-              width: math.max(2.5, (size - innerSize) / 4),
-              color: c.cardAccent,
-              track: c.onCard.withValues(alpha: 0.16),
-            ),
-            child: SizedBox.square(
-              dimension: size,
-              child: Center(
-                child: Container(
-                  width: innerSize,
-                  height: innerSize,
-                  decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
-                  child: PlayPauseIcon(
-                    playing: playing,
-                    size: innerSize * 0.52,
-                    color: c.isDark ? c.bg : c.onCard,
+      onTap: press,
+      excludeSemantics: true,
+      child: KeyboardFocus(
+        onActivate: press,
+        borderRadius: BorderRadius.circular(size),
+        child: PressScale(
+          scale: 0.9,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: press,
+            child: CustomPaint(
+              painter: _RingPainter(
+                progress: progress,
+                width: math.max(2.5, (size - innerSize) / 4),
+                color: c.cardAccent,
+                track: c.onCard.withValues(alpha: 0.16),
+              ),
+              child: SizedBox.square(
+                dimension: size,
+                child: Center(
+                  child: Container(
+                    width: innerSize,
+                    height: innerSize,
+                    decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+                    child: PlayPauseIcon(
+                      playing: playing,
+                      size: innerSize * 0.52,
+                      color: c.isDark ? c.bg : c.onCard,
+                    ),
                   ),
                 ),
               ),

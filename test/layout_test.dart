@@ -129,12 +129,12 @@ void main() {
 
     testWidgets('the dock opens the Player and Close puts it back', (tester) async {
       await pumpApp(tester, const Size(390, 844));
-      expect(find.byTooltip('Close'), findsNothing);
+      expect(find.byTooltip('Close player'), findsNothing);
       await tapAndWait(tester, dockTitle());
-      expect(find.byTooltip('Close'), findsOneWidget);
+      expect(find.byTooltip('Close player'), findsOneWidget);
 
-      await tapAndWait(tester, find.byTooltip('Close'));
-      expect(find.byTooltip('Close'), findsNothing);
+      await tapAndWait(tester, find.byTooltip('Close player'));
+      expect(find.byTooltip('Close player'), findsNothing);
       expect(find.text('+ Add'), findsOneWidget);
     });
 

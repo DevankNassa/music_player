@@ -113,8 +113,11 @@ class InstantPlaylistApp extends StatelessWidget {
       child: Consumer<ThemeSettings>(
         builder: (context, theme, _) => MaterialApp(
           title: 'Instant Playlist',
-          theme: organicTheme(Brightness.light),
-          darkTheme: organicTheme(Brightness.dark),
+          theme: organicTheme(Brightness.light, theme.strongContrast),
+          darkTheme: organicTheme(Brightness.dark, theme.strongContrast),
+          // The system's Increase Contrast picks these.
+          highContrastTheme: organicTheme(Brightness.light, true),
+          highContrastDarkTheme: organicTheme(Brightness.dark, true),
           themeMode: theme.mode,
           // Switching theme dissolves from one palette to the other.
           themeAnimationDuration: const Duration(milliseconds: 320),

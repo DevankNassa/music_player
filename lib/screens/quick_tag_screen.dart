@@ -8,6 +8,7 @@ import '../state/library_store.dart';
 import '../state/queue_player.dart';
 import '../state/tag_pad_settings.dart';
 import '../theme/organic.dart';
+import '../widgets/accessibility.dart';
 import '../widgets/disc.dart';
 import '../widgets/organic.dart';
 import '../widgets/seek_bar.dart';
@@ -133,20 +134,27 @@ class _QuickTagScreenState extends State<QuickTagScreen> {
                 },
               )
             else
-              DashedOutline(
-                radius: 26,
-                child: Material(
-                  color: Colors.transparent,
-                  borderRadius: BorderRadius.circular(26),
-                  clipBehavior: Clip.antiAlias,
-                  child: InkWell(
-                    onTap: () => setState(() => _typing = true),
-                    hoverColor: c.accent100,
-                    highlightColor: c.accent100,
-                    child: Center(
-                      child: Text(
-                        '+ New tag',
-                        style: Organic.headingStyle(17, color: c.neutral700),
+              Semantics(
+                container: true,
+                button: true,
+                label: 'New tag',
+                onTap: () => setState(() => _typing = true),
+                excludeSemantics: true,
+                child: DashedOutline(
+                  radius: 26,
+                  child: Material(
+                    color: Colors.transparent,
+                    borderRadius: BorderRadius.circular(26),
+                    clipBehavior: Clip.antiAlias,
+                    child: InkWell(
+                      onTap: () => setState(() => _typing = true),
+                      hoverColor: c.accent100,
+                      highlightColor: c.accent100,
+                      child: Center(
+                        child: Text(
+                          '+ New tag',
+                          style: Organic.headingStyle(17, color: c.neutral700),
+                        ),
                       ),
                     ),
                   ),
@@ -241,9 +249,14 @@ class _SongHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Tagging · $position of $total'.toUpperCase(),
-                  style: Organic.eyebrowStyle(c.accent700),
+                Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    'Tagging · $position of $total'.toUpperCase(),
+                    semanticsLabel: 'Tagging, $position of $total',
+                    style: Organic.eyebrowStyle(c.accent700),
+                  ),
                 ),
                 const SizedBox(height: 4),
                 Text(
@@ -268,7 +281,7 @@ class _SongHeader extends StatelessWidget {
           const SizedBox(width: 12),
           Flexible(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
+              duration: motion(context, const Duration(milliseconds: 200)),
               constraints: const BoxConstraints(minHeight: 30),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               alignment: Alignment.center,
@@ -311,8 +324,13 @@ class _TagTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final fg = applied ? c.neutral100 : c.text;
+    // One switch per tag: "chill, 12 songs, off".
     return Semantics(
+      container: true,
       toggled: applied,
+      label: '$tag, $songCount ${songCount == 1 ? 'song' : 'songs'}',
+      onTap: onTap,
+      excludeSemantics: true,
       child: PressScale(
         scale: 0.95,
         child: AnimatedContainer(
@@ -322,6 +340,7 @@ class _TagTile extends StatelessWidget {
           decoration: BoxDecoration(
             color: applied ? c.accent2_600 : c.surface,
             borderRadius: BorderRadius.circular(26),
+            border: applied ? null : c.controlOutline,
           ),
           child: Material(
             type: MaterialType.transparency,
@@ -345,7 +364,12 @@ class _TagTile extends StatelessWidget {
                           const SizedBox(height: 2),
                           Text(
                             '$songCount ${songCount == 1 ? 'song' : 'songs'}',
-                            style: TextStyle(fontSize: 11, color: fg.withValues(alpha: 0.75)),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.strong ? fg : fg.withValues(alpha: 0.75),
+                            ),
                           ),
                         ],
                       ),
@@ -353,7 +377,7 @@ class _TagTile extends StatelessWidget {
                     // A tick pops in on the tiles this song has.
                     AnimatedScale(
                       scale: applied ? 1 : 0,
-                      duration: const Duration(milliseconds: 220),
+                      duration: motion(context, const Duration(milliseconds: 220)),
                       curve: applied ? Curves.easeOutBack : Curves.easeIn,
                       child: Container(
                         width: 24,

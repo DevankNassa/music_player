@@ -3,14 +3,20 @@ import 'dart:ui' show PathMetric;
 import 'package:flutter/material.dart';
 
 import '../theme/organic.dart';
+import 'accessibility.dart';
 import 'disc.dart';
 
 /// Small building blocks shared by the screens, following the Organic
 /// mocks: bottom sheets, sheet rows, tag pills, round buttons.
 
 /// Bottom sheet with the mocks' cream background, 32px top corners and
-/// grab handle.
-Future<T?> showOrganicSheet<T>({required BuildContext context, required WidgetBuilder builder}) {
+/// grab handle. [label] names the sheet for VoiceOver, which reads it first
+/// when the sheet opens.
+Future<T?> showOrganicSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  String? label,
+}) {
   final c = Organic.of(context);
   return showModalBottomSheet<T>(
     context: context,
@@ -43,7 +49,16 @@ Future<T?> showOrganicSheet<T>({required BuildContext context, required WidgetBu
                     ),
                   ),
                 ),
-                Flexible(child: builder(context)),
+                Flexible(
+                  child: label == null
+                      ? builder(context)
+                      : Semantics(
+                          namesRoute: true,
+                          explicitChildNodes: true,
+                          label: label,
+                          child: builder(context),
+                        ),
+                ),
               ],
             ),
           ),
@@ -90,11 +105,13 @@ class _PressScaleState extends State<PressScale> {
 }
 
 /// A tappable row in an Organic sheet; highlights accent-100 on hover/press.
+/// To VoiceOver it's one button, named by its text or [semanticLabel].
 class SheetRow extends StatelessWidget {
   final Widget child;
   final VoidCallback onTap;
   final bool filled;
   final EdgeInsets padding;
+  final String? semanticLabel;
 
   const SheetRow({
     super.key,
@@ -102,11 +119,23 @@ class SheetRow extends StatelessWidget {
     required this.onTap,
     this.filled = false,
     this.padding = const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+    this.semanticLabel,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    return Semantics(
+      container: true,
+      button: true,
+      label: semanticLabel,
+      excludeSemantics: semanticLabel != null,
+      onTap: semanticLabel != null ? onTap : null,
+      child: _row(c),
+    );
+  }
+
+  Widget _row(OrganicColors c) {
     return Material(
       // Sheets sit on `surface` in dark, so a filled row steps up from it.
       color: filled ? (c.isDark ? c.neutral200 : c.surface) : Colors.transparent,
@@ -123,6 +152,8 @@ class SheetRow extends StatelessWidget {
 }
 
 /// Filled green pill for a tag on the current song, with a remove button.
+/// The remove button fills the pill's rounded end (34 pt) and reads
+/// "Remove" plus the tag name.
 class TagPill extends StatelessWidget {
   final String tag;
   final VoidCallback onRemove;
@@ -133,8 +164,8 @@ class TagPill extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     return Container(
-      height: 34,
-      padding: const EdgeInsets.only(left: 14, right: 4),
+      constraints: const BoxConstraints(minHeight: 34),
+      padding: const EdgeInsets.only(left: 14),
       decoration: BoxDecoration(color: c.accent2_600, borderRadius: BorderRadius.circular(999)),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -143,20 +174,26 @@ class TagPill extends StatelessWidget {
             tag,
             style: TextStyle(color: c.neutral100, fontWeight: FontWeight.w600, fontSize: 13),
           ),
-          const SizedBox(width: 2),
           SizedBox.square(
-            dimension: 26,
-            child: Material(
-              type: MaterialType.circle,
-              color: Colors.transparent,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onRemove,
-                hoverColor: c.accent2_700,
-                highlightColor: c.accent2_700,
-                child: Tooltip(
-                  message: 'Remove tag',
-                  child: Icon(Icons.close_rounded, size: 15, color: c.neutral100),
+            dimension: 34,
+            child: Semantics(
+              container: true,
+              button: true,
+              label: 'Remove $tag',
+              onTap: onRemove,
+              excludeSemantics: true,
+              child: Material(
+                type: MaterialType.circle,
+                color: Colors.transparent,
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: onRemove,
+                  hoverColor: c.accent2_700,
+                  highlightColor: c.accent2_700,
+                  child: Tooltip(
+                    message: 'Remove $tag',
+                    child: Icon(Icons.close_rounded, size: 15, color: c.neutral100),
+                  ),
                 ),
               ),
             ),
@@ -169,8 +206,10 @@ class TagPill extends StatelessWidget {
 
 /// Plain rounded pill button (e.g. "+ Add tag"), optionally with a leading
 /// icon. Fills with the background colour unless given a [color].
+/// VoiceOver reads [label] without a leading "+", then [hint].
 class PillButton extends StatelessWidget {
   final String label;
+  final String? hint;
   final VoidCallback? onTap;
   final IconData? icon;
   final Color? color;
@@ -187,13 +226,14 @@ class PillButton extends StatelessWidget {
     this.height = 34,
     this.style,
     this.borderColor,
+    this.hint,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final textStyle = style ?? TextStyle(fontWeight: FontWeight.w600, fontSize: 13, color: c.text);
-    return Opacity(
+    final button = Opacity(
       opacity: onTap == null ? 0.45 : 1,
       child: PressScale(
         enabled: onTap != null,
@@ -209,7 +249,8 @@ class PillButton extends StatelessWidget {
             hoverColor: c.accent100,
             highlightColor: c.accent100,
             child: Container(
-              height: height,
+              // Grows taller with large text instead of clipping it.
+              constraints: BoxConstraints(minHeight: height),
               padding: EdgeInsets.only(left: icon == null ? 14 : 10, right: 14),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -218,13 +259,23 @@ class PillButton extends StatelessWidget {
                     Icon(icon, size: 17, color: textStyle.color),
                     const SizedBox(width: 5),
                   ],
-                  Text(label, style: textStyle),
+                  Flexible(child: Text(label, style: textStyle)),
                 ],
               ),
             ),
           ),
         ),
       ),
+    );
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onTap != null,
+      label: label.startsWith('+ ') ? label.substring(2) : label,
+      hint: hint,
+      onTap: onTap,
+      excludeSemantics: true,
+      child: button,
     );
   }
 }
@@ -274,6 +325,19 @@ class RoundIconButton extends StatelessWidget {
       ),
       RoundButtonKind.ghost => (Colors.transparent, ink, BorderSide.none),
     };
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: onPressed != null,
+      label: tooltip,
+      onTap: onPressed,
+      excludeSemantics: true,
+      child: _visual(context, c, bg, fg, side),
+    );
+  }
+
+  Widget _visual(BuildContext context, OrganicColors c, Color bg, Color fg, BorderSide side) {
+    final ink = color ?? c.text;
     return Opacity(
       opacity: onPressed == null ? 0.45 : 1,
       child: PressScale(
@@ -390,7 +454,11 @@ class EmptyState extends StatelessWidget {
             const RecordDisc(size: 116),
             const SizedBox(height: 22),
             if (title != null) ...[
-              Text(title!, textAlign: TextAlign.center, style: Organic.headingStyle(24)),
+              Semantics(
+                container: true,
+                header: true,
+                child: Text(title!, textAlign: TextAlign.center, style: Organic.headingStyle(24)),
+              ),
               const SizedBox(height: 8),
             ],
             Text(
@@ -428,7 +496,12 @@ Future<bool> showOrganicConfirm({
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(title, style: Organic.headingStyle(22)),
+            Semantics(
+              container: true,
+              header: true,
+              namesRoute: true,
+              child: Text(title, style: Organic.headingStyle(22)),
+            ),
             const SizedBox(height: 10),
             Text(body, style: TextStyle(fontSize: 14, color: c.neutral700)),
             const SizedBox(height: 18),
@@ -473,7 +546,13 @@ class SectionHeader extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.baseline,
         textBaseline: TextBaseline.alphabetic,
         children: [
-          Expanded(child: Text(title, style: Organic.headingStyle(20))),
+          Expanded(
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Text(title, style: Organic.headingStyle(20)),
+            ),
+          ),
           if (note != null)
             Text(note!, style: TextStyle(fontSize: 12, color: Organic.of(context).neutral700)),
         ],
@@ -504,7 +583,7 @@ class PlayPauseIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 260),
+      duration: motion(context, const Duration(milliseconds: 260)),
       switchInCurve: Curves.easeOutBack,
       switchOutCurve: Curves.easeIn,
       transitionBuilder: (child, animation) => RotationTransition(
@@ -575,6 +654,11 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
         });
         final text = Text(widget.text, style: style, maxLines: 1, softWrap: false);
         if (overflow <= 0) return text;
+        // Reduce Motion: no drifting; cut it off with "…" instead. VoiceOver
+        // still reads the whole line.
+        if (reduceMotion(context)) {
+          return Text(widget.text, style: style, maxLines: 1, overflow: TextOverflow.ellipsis);
+        }
         return SizedBox(
           height: height,
           child: ClipRect(

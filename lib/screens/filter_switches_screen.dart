@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../layout/screen_layout.dart';
@@ -11,9 +13,41 @@ import '../state/filtering.dart';
 import '../state/library_store.dart';
 import '../state/queue_player.dart';
 import '../theme/organic.dart';
+import '../widgets/accessibility.dart';
 import '../widgets/now_playing_bar.dart';
 
 const _switchCount = 6;
+
+/// How a position is said aloud, and in the sentence.
+String _spoken(SwitchPosition p) => switch (p) {
+  SwitchPosition.require => 'Only',
+  SwitchPosition.neutral => 'Any',
+  SwitchPosition.exclude => 'Never',
+};
+
+/// One step up the fader (toward ONLY), or null at the top.
+SwitchPosition? _above(SwitchPosition p) => switch (p) {
+  SwitchPosition.exclude => SwitchPosition.neutral,
+  SwitchPosition.neutral => SwitchPosition.require,
+  SwitchPosition.require => null,
+};
+
+/// One step down the fader (toward NO), or null at the bottom.
+SwitchPosition? _below(SwitchPosition p) => switch (p) {
+  SwitchPosition.require => SwitchPosition.neutral,
+  SwitchPosition.neutral => SwitchPosition.exclude,
+  SwitchPosition.exclude => null,
+};
+
+/// What a tap does: any → only → never → any, the same as tapping the tag
+/// in the sentence.
+SwitchPosition _nextInCycle(SwitchPosition p) => switch (p) {
+  SwitchPosition.neutral => SwitchPosition.require,
+  SwitchPosition.require => SwitchPosition.exclude,
+  SwitchPosition.exclude => SwitchPosition.neutral,
+};
+
+String _matchCount(int n) => n == 1 ? '1 song matches' : '$n songs match';
 
 /// The Mix tab: the six filter switches as a switchboard of three-position
 /// faders (ONLY / ANY / NO), the active filters read back as a sentence, and
@@ -64,6 +98,7 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
         _switches[assignedIndex].tag = null;
         _switches[assignedIndex].position = SwitchPosition.neutral;
       });
+      announce(context, '$tag removed from the mix.');
       return;
     }
     final emptyIndex = _switches.indexWhere((s) => s.tag == null);
@@ -74,6 +109,7 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
       return;
     }
     setState(() => _switches[emptyIndex].tag = tag);
+    announce(context, '$tag is on fader ${emptyIndex + 1}, set to any.');
   }
 
   /// Frees every fader, back to an empty switchboard.
@@ -84,16 +120,27 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     }
   });
 
-  void _setPosition(FilterSwitch sw, SwitchPosition position) =>
-      setState(() => sw.position = position);
+  void _setPosition(FilterSwitch sw, SwitchPosition position) {
+    if (sw.position == position) return;
+    // A tick for every position the knob lands on, by finger, keyboard or
+    // VoiceOver.
+    HapticFeedback.selectionClick();
+    setState(() => sw.position = position);
+  }
 
   /// Tapping a tag in the sentence steps it any → only → never → any.
-  void _cycle(FilterSwitch sw) {
-    _setPosition(sw, switch (sw.position) {
-      SwitchPosition.neutral => SwitchPosition.require,
-      SwitchPosition.require => SwitchPosition.exclude,
-      SwitchPosition.exclude => SwitchPosition.neutral,
-    });
+  void _cycle(FilterSwitch sw) => _setPosition(sw, _nextInCycle(sw.position));
+
+  /// What VoiceOver says for [sw] at [position]: the position, then how
+  /// many songs the mix would match with it there.
+  String _describe(List<Song> songs, FilterSwitch sw, SwitchPosition position) {
+    final count = position == sw.position
+        ? applyFilters(songs, _switches).length
+        : applyFilters(songs, [
+            for (final s in _switches)
+              identical(s, sw) ? FilterSwitch(tag: s.tag, position: position) : s,
+          ]).length;
+    return '${_spoken(position)}. ${_matchCount(count)}';
   }
 
   @override
@@ -113,36 +160,67 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     final unassigned = allTags.where((t) => !_switches.any((s) => s.tag == t)).toList();
     final slotsLeft = _switches.where((s) => s.tag == null).length;
 
-    final bottomPadding = queuePlayer.currentSong == null ? 24.0 : NowPlayingBar.dockClearance + 12;
+    final bottomPadding = queuePlayer.currentSong == null
+        ? 24.0
+        : NowPlayingBar.clearanceOf(context) + 12;
     final header = Padding(
       padding: const EdgeInsets.fromLTRB(22, 12, 14, 0),
       child: Row(
         children: [
-          Expanded(child: Text('Mix', style: Organic.headingStyle(30))),
-          TextButton.icon(
-            onPressed: slotsLeft == _switchCount ? null : _reset,
-            icon: const Icon(Icons.restart_alt_rounded, size: 18),
-            label: const Text('Reset'),
+          Expanded(
+            child: Semantics(
+              container: true,
+              header: true,
+              child: Text('Mix', style: Organic.headingStyle(30)),
+            ),
+          ),
+          Semantics(
+            container: true,
+            button: true,
+            enabled: slotsLeft < _switchCount,
+            label: 'Reset',
+            hint: 'Frees all six faders',
+            onTap: slotsLeft == _switchCount ? null : _reset,
+            excludeSemantics: true,
+            child: TextButton.icon(
+              onPressed: slotsLeft == _switchCount ? null : _reset,
+              icon: const Icon(Icons.restart_alt_rounded, size: 18),
+              label: const Text('Reset'),
+            ),
           ),
         ],
       ),
     );
+    // From 135% text up, two rows of three, so tag names have room.
+    final bigText = MediaQuery.textScalerOf(context).scale(11) / 11 >= 1.35;
+    Widget fader(int i) {
+      final sw = _switches[i];
+      return Expanded(
+        child: _Fader(
+          key: ValueKey('fader-$i'),
+          sw: sw,
+          number: i + 1,
+          labelLines: bigText ? 2 : 1,
+          describe: (position) => _describe(libraryStore.songs, sw, position),
+          onChanged: (position) => _setPosition(sw, position),
+          onClear: () => _toggleTag(sw.tag!),
+        ),
+      );
+    }
+
     final faders = Container(
       margin: const EdgeInsets.fromLTRB(14, 12, 14, 0),
       padding: const EdgeInsets.fromLTRB(10, 14, 10, 10),
       decoration: BoxDecoration(color: c.surface, borderRadius: BorderRadius.circular(32)),
-      child: Row(
-        children: [
-          for (final sw in _switches)
-            Expanded(
-              child: _Fader(
-                sw: sw,
-                onChanged: (position) => _setPosition(sw, position),
-                onClear: () => _toggleTag(sw.tag!),
-              ),
-            ),
-        ],
-      ),
+      child: bigText
+          ? Column(
+              children: [
+                Row(children: [for (var i = 0; i < 3; i++) fader(i)]),
+                const SizedBox(height: 14),
+                Row(children: [for (var i = 3; i < _switchCount; i++) fader(i)]),
+              ],
+            )
+          : Row(children: [for (var i = 0; i < _switchCount; i++) fader(i)]),
     );
     final sentence = Padding(
       padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
@@ -171,21 +249,29 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
         runSpacing: 6,
         children: [
           for (final tag in unassigned)
-            Material(
-              color: Colors.transparent,
-              shape: StadiumBorder(side: BorderSide(color: c.accent)),
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: () => _toggleTag(tag),
-                hoverColor: c.accent100,
-                child: Container(
-                  height: 28,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  child: Center(
-                    widthFactor: 1,
-                    child: Text(
-                      '+ $tag',
-                      style: TextStyle(fontSize: 12, letterSpacing: 0.24, color: c.accent),
+            Semantics(
+              container: true,
+              button: true,
+              label: tag,
+              hint: 'Puts this tag on a free fader',
+              onTap: () => _toggleTag(tag),
+              excludeSemantics: true,
+              child: Material(
+                color: Colors.transparent,
+                shape: StadiumBorder(side: BorderSide(color: c.accent)),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: () => _toggleTag(tag),
+                  hoverColor: c.accent100,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: 34),
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    child: Center(
+                      widthFactor: 1,
+                      child: Text(
+                        '+ $tag',
+                        style: TextStyle(fontSize: 12, letterSpacing: 0.24, color: c.accent700),
+                      ),
                     ),
                   ),
                 ),
@@ -231,17 +317,43 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
 }
 
 /// One vertical three-position fader. Tap the top, middle or bottom third
-/// (or drag the knob) to pick ONLY / ANY / NO. Empty faders are dimmed and
-/// inert; long-press a patched one to free it.
+/// of its column (or drag the knob) to pick ONLY / ANY / NO. Empty faders
+/// are dimmed and inert; long-press a patched one to free it.
+///
+/// To VoiceOver and TalkBack it's one adjustable item, like a slider: the
+/// tag is its name, "Only. 8 songs match" its value; swipe up or down to
+/// move it, double-tap to step through the positions, and the Actions
+/// rotor sets a position directly or frees the fader. From a keyboard: ↑ /
+/// ↓, Enter or Space, and Delete. See ACCESSIBILITY.md, section 1.
 class _Fader extends StatelessWidget {
   final FilterSwitch sw;
+
+  /// 1 to 6, left to right.
+  final int number;
+  final int labelLines;
+
+  /// The spoken value for a position, e.g. "Only. 8 songs match".
+  final String Function(SwitchPosition) describe;
   final ValueChanged<SwitchPosition> onChanged;
   final VoidCallback onClear;
 
-  const _Fader({required this.sw, required this.onChanged, required this.onClear});
+  const _Fader({
+    super.key,
+    required this.sw,
+    required this.number,
+    required this.labelLines,
+    required this.describe,
+    required this.onChanged,
+    required this.onClear,
+  });
 
   static const _trackHeight = 120.0;
   static const _knobSize = 36.0;
+
+  static const setOnly = CustomSemanticsAction(label: 'Set to only');
+  static const setAny = CustomSemanticsAction(label: 'Set to any');
+  static const setNever = CustomSemanticsAction(label: 'Set to never');
+  static const remove = CustomSemanticsAction(label: 'Remove from the mix');
 
   static SwitchPosition _positionAt(double dy) {
     if (dy < _trackHeight / 3) return SwitchPosition.require;
@@ -254,80 +366,127 @@ class _Fader extends StatelessWidget {
     final c = Organic.of(context);
     final tag = sw.tag;
     final hasTag = tag != null;
-    final (knobTop, knobColor, knobText, spoken) = switch (sw.position) {
-      _ when !hasTag => (42.0, c.neutral300, '', 'empty'),
-      SwitchPosition.require => (3.0, c.accent2_600, 'ONLY', 'only'),
-      SwitchPosition.neutral => (42.0, c.neutral500, 'ANY', 'any'),
-      SwitchPosition.exclude => (81.0, c.accent, 'NO', 'never'),
+    final (knobTop, knobColor, knobText) = switch (sw.position) {
+      _ when !hasTag => (42.0, c.neutral300, ''),
+      SwitchPosition.require => (3.0, c.accent2_600, 'ONLY'),
+      SwitchPosition.neutral => (42.0, c.neutral500, 'ANY'),
+      SwitchPosition.exclude => (81.0, c.accent, 'NO'),
     };
+    final up = _above(sw.position);
+    final down = _below(sw.position);
+    void moveUp() => onChanged(up!);
+    void moveDown() => onChanged(down!);
+    void step() => onChanged(_nextInCycle(sw.position));
 
-    return Semantics(
-      label: hasTag ? 'Fader for $tag: $spoken' : 'Empty fader',
-      child: Opacity(
-        opacity: hasTag ? 1 : 0.4,
-        child: IgnorePointer(
-          ignoring: !hasTag,
-          child: Column(
-            children: [
-              GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTapUp: (d) => onChanged(_positionAt(d.localPosition.dy)),
-                onVerticalDragUpdate: (d) {
-                  final next = _positionAt(d.localPosition.dy);
-                  if (next != sw.position) onChanged(next);
-                },
-                onLongPress: hasTag ? onClear : null,
-                child: Container(
-                  width: 42,
-                  height: _trackHeight,
-                  decoration: BoxDecoration(
-                    color: c.neutral200,
-                    borderRadius: BorderRadius.circular(999),
-                    // Approximates the mock's inset shadow with a darker rim.
-                    border: Border.all(color: c.divider.withValues(alpha: 0.08)),
-                  ),
-                  child: Stack(
-                    children: [
-                      AnimatedPositioned(
-                        duration: const Duration(milliseconds: 180),
-                        curve: Curves.ease,
-                        left: 2,
-                        top: knobTop - 1,
-                        child: AnimatedContainer(
-                          duration: const Duration(milliseconds: 180),
-                          width: _knobSize,
-                          height: _knobSize,
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: knobColor,
-                            shape: BoxShape.circle,
-                            boxShadow: c.shadowMd,
-                          ),
-                          child: Text(
-                            knobText,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w700,
-                              color: c.neutral100,
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+    final track = Container(
+      width: 42,
+      height: _trackHeight,
+      decoration: BoxDecoration(
+        color: c.neutral200,
+        borderRadius: BorderRadius.circular(999),
+        // Approximates the mock's inset shadow with a darker rim; a real
+        // outline with Increase Contrast.
+        border: c.controlOutline ?? Border.all(color: c.divider.withValues(alpha: 0.08)),
+      ),
+      child: Stack(
+        children: [
+          AnimatedPositioned(
+            duration: motion(context, const Duration(milliseconds: 180)),
+            curve: Curves.ease,
+            left: c.strong ? 1.5 : 2,
+            top: knobTop - (c.strong ? 1.5 : 1),
+            child: AnimatedContainer(
+              duration: motion(context, const Duration(milliseconds: 180)),
+              width: _knobSize,
+              height: _knobSize,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: knobColor,
+                shape: BoxShape.circle,
+                boxShadow: c.shadowMd,
               ),
-              const SizedBox(height: 8),
-              Text(
-                tag ?? 'empty',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.15),
+              child: Text(
+                knobText,
+                // The word on the knob only repeats what its position
+                // shows, so it stops growing before it would spill out.
+                textScaler: MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.2),
+                style: TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: c.neutral100),
               ),
-            ],
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final fader = Column(
+      children: [
+        KeyboardFocus(
+          enabled: hasTag,
+          onActivate: step,
+          borderRadius: BorderRadius.circular(22),
+          keys: {
+            if (up != null) const SingleActivator(LogicalKeyboardKey.arrowUp): moveUp,
+            if (down != null) const SingleActivator(LogicalKeyboardKey.arrowDown): moveDown,
+            const SingleActivator(LogicalKeyboardKey.delete): onClear,
+            const SingleActivator(LogicalKeyboardKey.backspace): onClear,
+          },
+          child: GestureDetector(
+            // The Semantics below describes the fader; its gestures would
+            // only add a tap that always lands mid-track.
+            excludeFromSemantics: true,
+            behavior: HitTestBehavior.opaque,
+            onTapUp: (d) => onChanged(_positionAt(d.localPosition.dy)),
+            onVerticalDragUpdate: (d) {
+              final next = _positionAt(d.localPosition.dy);
+              if (next != sw.position) onChanged(next);
+            },
+            onLongPress: hasTag ? onClear : null,
+            // The whole width of the column is the touch target, not just
+            // the 42 pt track.
+            child: SizedBox(
+              width: double.infinity,
+              child: Center(child: track),
+            ),
           ),
         ),
+        const SizedBox(height: 8),
+        Text(
+          tag ?? 'empty',
+          maxLines: labelLines,
+          overflow: TextOverflow.ellipsis,
+          textAlign: TextAlign.center,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600, height: 1.15),
+        ),
+      ],
+    );
+
+    return Semantics(
+      container: true,
+      slider: hasTag,
+      enabled: hasTag,
+      label: hasTag ? tag : 'Empty fader $number',
+      value: hasTag ? describe(sw.position) : null,
+      increasedValue: hasTag && up != null ? describe(up) : null,
+      decreasedValue: hasTag && down != null ? describe(down) : null,
+      hint: hasTag
+          ? 'Double-tap to step through only, any and never.'
+          : 'Add a tag from the list below.',
+      onIncrease: hasTag && up != null ? moveUp : null,
+      onDecrease: hasTag && down != null ? moveDown : null,
+      onTap: hasTag ? step : null,
+      onLongPress: hasTag ? onClear : null,
+      customSemanticsActions: hasTag
+          ? {
+              setOnly: () => onChanged(SwitchPosition.require),
+              setAny: () => onChanged(SwitchPosition.neutral),
+              setNever: () => onChanged(SwitchPosition.exclude),
+              remove: onClear,
+            }
+          : null,
+      excludeSemantics: true,
+      child: Opacity(
+        opacity: hasTag ? 1 : 0.4,
+        child: IgnorePointer(ignoring: !hasTag, child: fader),
       ),
     );
   }
@@ -348,7 +507,7 @@ class _MixSentence extends StatelessWidget {
     final anyOf = switches.where((s) => s.tag != null && s.position == SwitchPosition.neutral);
     final excluded = switches.where((s) => s.tag != null && s.position == SwitchPosition.exclude);
     final style = Organic.headingStyle(21, height: 1.65);
-    final muted = TextStyle(color: c.neutral500);
+    final muted = TextStyle(color: c.neutral700);
 
     InlineSpan chip(FilterSwitch sw) {
       final excluded = sw.position == SwitchPosition.exclude;
@@ -389,7 +548,30 @@ class _MixSentence extends StatelessWidget {
 
     final hasIncludes = required.isNotEmpty || anyOf.isNotEmpty;
 
-    return Text.rich(
+    // Read as one line. The chips in it aren't separate stops: the faders
+    // above do the same job and are easier to use with VoiceOver.
+    List<String> tags(Iterable<FilterSwitch> s) => [for (final sw in s) sw.tag!];
+    final spoken = StringBuffer();
+    if (!hasIncludes) {
+      spoken.write('Play every song');
+      if (excluded.isNotEmpty) {
+        spoken.write(' except ones tagged ${spokenList(tags(excluded), and: 'or')}');
+      }
+    } else {
+      spoken.write('Play songs tagged');
+      if (required.isNotEmpty) spoken.write(' ${spokenList(tags(required))}');
+      if (anyOf.isNotEmpty) {
+        spoken.write(
+          '${required.isEmpty ? '' : ' and'} any of ${spokenList(tags(anyOf), and: 'or')}',
+        );
+      }
+      if (excluded.isNotEmpty) {
+        spoken.write(' but never ${spokenList(tags(excluded), and: 'or')}');
+      }
+    }
+    spoken.write('.');
+
+    final sentence = Text.rich(
       TextSpan(
         style: style,
         children: [
@@ -408,6 +590,12 @@ class _MixSentence extends StatelessWidget {
           const TextSpan(text: '.'),
         ],
       ),
+    );
+    return Semantics(
+      container: true,
+      label: spoken.toString(),
+      excludeSemantics: true,
+      child: sentence,
     );
   }
 }
@@ -437,31 +625,43 @@ class _ResultsCard extends StatelessWidget {
         children: [
           Builder(
             builder: (context) {
-              final toggle = GestureDetector(
-                behavior: HitTestBehavior.opaque,
+              final toggle = Semantics(
+                container: true,
+                button: true,
+                expanded: expanded,
+                label: _matchCount(matches.length),
+                hint: expanded ? 'Hides the songs' : 'Shows the songs',
                 onTap: onToggle,
-                child: Row(
-                  children: [
-                    Text(
-                      '${matches.length}',
-                      style: Organic.headingStyle(30, height: 1, color: c.accent700),
+                excludeSemantics: true,
+                child: KeyboardFocus(
+                  onActivate: onToggle,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onToggle,
+                    child: Row(
+                      children: [
+                        Text(
+                          '${matches.length}',
+                          style: Organic.headingStyle(30, height: 1, color: c.accent700),
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            matches.length == 1 ? 'song matches' : 'songs match',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        AnimatedRotation(
+                          turns: expanded ? 0.5 : 0,
+                          duration: const Duration(milliseconds: 180),
+                          child: const Icon(Icons.expand_more_rounded, size: 22),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        '${matches.length == 1 ? 'song' : 'songs'} match',
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 14),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    AnimatedRotation(
-                      turns: expanded ? 0.5 : 0,
-                      duration: const Duration(milliseconds: 180),
-                      child: const Icon(Icons.expand_more_rounded, size: 22),
-                    ),
-                  ],
+                  ),
                 ),
               );
               final playAll = FilledButton(
@@ -517,14 +717,32 @@ class _ResultsCard extends StatelessWidget {
 
   Widget _matchRow(OrganicColors c, Song song, int index) {
     final isCurrent = queuePlayer.currentSong?.filePath == song.filePath;
+    void play() {
+      if (isCurrent) {
+        queuePlayer.togglePlayPause();
+      } else {
+        queuePlayer.setQueue(matches, startIndex: index, source: QueueSource.mix);
+      }
+    }
+
+    final tags = song.tags.toList()..sort();
+    return Semantics(
+      container: true,
+      button: true,
+      label: [
+        if (isCurrent) 'Now playing: ${song.title}' else song.title,
+        if (tags.isNotEmpty) 'Tags: ${tags.join(', ')}',
+      ].join('. '),
+      hint: isCurrent ? null : 'Plays the mix from this song',
+      onTap: play,
+      excludeSemantics: true,
+      child: _matchRowVisual(c, song, isCurrent, play),
+    );
+  }
+
+  Widget _matchRowVisual(OrganicColors c, Song song, bool isCurrent, VoidCallback play) {
     return InkWell(
-      onTap: () {
-        if (isCurrent) {
-          queuePlayer.togglePlayPause();
-        } else {
-          queuePlayer.setQueue(matches, startIndex: index, source: QueueSource.mix);
-        }
-      },
+      onTap: play,
       child: Container(
         padding: const EdgeInsets.symmetric(vertical: 8),
         decoration: BoxDecoration(

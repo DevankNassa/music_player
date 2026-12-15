@@ -8,6 +8,7 @@ import '../state/library_store.dart';
 import '../state/queue_player.dart';
 import '../state/theme_settings.dart';
 import '../theme/organic.dart';
+import '../widgets/accessibility.dart';
 import '../widgets/disc.dart';
 import '../widgets/organic.dart';
 import '../widgets/playback_controls.dart';
@@ -55,6 +56,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
 
     final picked = await showOrganicSheet<String>(
       context: context,
+      label: 'Add a tag',
       builder: (context) => _AddTagSheet(available: available),
     );
     if (picked == null || !context.mounted) return;
@@ -65,6 +67,7 @@ class _PlayerScreenState extends State<PlayerScreen> {
     final c = Organic.of(context);
     showOrganicSheet<void>(
       context: context,
+      label: 'Full title',
       builder: (context) => SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
         child: Column(
@@ -182,6 +185,9 @@ class _PlayerScreenState extends State<PlayerScreen> {
                 SizedBox(
                   width: discSize + 40,
                   child: GestureDetector(
+                    // Pulling the Player down is a touch gesture only;
+                    // VoiceOver has the Close button and the scrub.
+                    excludeFromSemantics: true,
                     behavior: HitTestBehavior.opaque,
                     onVerticalDragUpdate: widget.onPull == null
                         ? null
@@ -265,11 +271,15 @@ class _Header extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
-    final text = [
+    final parts = [
       'Now playing · ${queuePlayer.playOrderIndex + 1} of ${queuePlayer.queueLength}',
       if (queuePlayer.shuffle) 'shuffled',
-    ].join(' · ').toUpperCase();
+    ];
+    final text = parts.join(' · ').toUpperCase();
+    // Said in sentence case, so VoiceOver doesn't spell out the capitals.
+    final spoken = parts.join(', ').replaceAll(' · ', ', ');
     return GestureDetector(
+      excludeFromSemantics: true,
       behavior: HitTestBehavior.opaque,
       onVerticalDragUpdate: onPull == null ? null : (d) => onPull!(d.delta.dy),
       onVerticalDragEnd: onRelease == null ? null : (d) => onRelease!(d.primaryVelocity ?? 0),
@@ -279,10 +289,20 @@ class _Header extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(22, 4, onClose == null ? 22 : 8, 4),
           child: Row(
             children: [
-              Expanded(child: Text(text, style: Organic.eyebrowStyle(c.accent700))),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text(
+                    text,
+                    semanticsLabel: spoken,
+                    style: Organic.eyebrowStyle(c.accent700),
+                  ),
+                ),
+              ),
               if (onClose != null)
                 IconButton(
-                  tooltip: 'Close',
+                  tooltip: 'Close player',
                   icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 30),
                   onPressed: onClose,
                 ),
@@ -327,7 +347,7 @@ class _Details extends StatelessWidget {
 
     // On a song change the old title slides out and the new one in.
     final title = AnimatedSwitcher(
-      duration: const Duration(milliseconds: 320),
+      duration: motion(context, const Duration(milliseconds: 320)),
       switchInCurve: Curves.easeOutCubic,
       switchOutCurve: Curves.easeInCubic,
       layoutBuilder: (current, previous) =>
@@ -347,15 +367,23 @@ class _Details extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Semantics(
+            container: true,
             button: true,
+            label: song.title,
             hint: 'Shows the whole title',
-            child: GestureDetector(
-              onTap: onTitleTap,
-              child: Text(
-                song.title,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: Organic.headingStyle(30, height: 1.1),
+            onTap: onTitleTap,
+            excludeSemantics: true,
+            child: KeyboardFocus(
+              onActivate: onTitleTap,
+              borderRadius: BorderRadius.circular(8),
+              child: GestureDetector(
+                onTap: onTitleTap,
+                child: Text(
+                  song.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Organic.headingStyle(30, height: 1.1),
+                ),
               ),
             ),
           ),
@@ -383,7 +411,7 @@ class _Details extends StatelessWidget {
               const SizedBox(height: 12),
               PlaybackControls(queuePlayer: queuePlayer, showModes: true),
               AnimatedSize(
-                duration: const Duration(milliseconds: 200),
+                duration: motion(context, const Duration(milliseconds: 200)),
                 child: status.isEmpty
                     ? const SizedBox(width: double.infinity, height: 18)
                     : Padding(
@@ -424,7 +452,13 @@ class _TagsCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.baseline,
             textBaseline: TextBaseline.alphabetic,
             children: [
-              Expanded(child: Text('Tags', style: Organic.headingStyle(18))),
+              Expanded(
+                child: Semantics(
+                  container: true,
+                  header: true,
+                  child: Text('Tags', style: Organic.headingStyle(18)),
+                ),
+              ),
               Flexible(
                 child: Text(
                   '${tags.length} on this song',
@@ -481,7 +515,7 @@ class _AddTagSheetState extends State<_AddTagSheet> {
             child: TextField(
               autofocus: true,
               textInputAction: TextInputAction.done,
-              decoration: const InputDecoration(hintText: 'e.g. family-road-trip'),
+              decoration: const InputDecoration(hintText: 'New tag, e.g. family-road-trip'),
               onSubmitted: (value) => Navigator.of(context).pop(value),
             ),
           )
@@ -489,6 +523,7 @@ class _AddTagSheetState extends State<_AddTagSheet> {
           SheetRow(
             filled: true,
             padding: const EdgeInsets.all(12),
+            semanticLabel: 'New tag',
             onTap: () => setState(() => _typing = true),
             child: Row(
               children: [
@@ -499,7 +534,12 @@ class _AddTagSheetState extends State<_AddTagSheet> {
                   child: Icon(Icons.add_rounded, size: 20, color: c.neutral100),
                 ),
                 const SizedBox(width: 12),
-                const Text('New tag…', style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                const Expanded(
+                  child: Text(
+                    'New tag…',
+                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
+                  ),
+                ),
               ],
             ),
           ),

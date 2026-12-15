@@ -3,6 +3,9 @@ import 'dart:async';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
+/// Every position the fake players were asked to seek to, in order.
+final fakeSeeks = <Duration?>[];
+
 /// Stands in for the native player: keeps the current index in step with
 /// playlist edits the way the real ones do, and reports it back.
 class _FakePlayer extends AudioPlayerPlatform {
@@ -60,6 +63,7 @@ class _FakePlayer extends AudioPlayerPlatform {
 
   @override
   Future<SeekResponse> seek(SeekRequest request) async {
+    fakeSeeks.add(request.position);
     if (request.index != null) _index = request.index!.clamp(0, _length - 1);
     _emit();
     return SeekResponse();

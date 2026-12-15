@@ -67,6 +67,8 @@ class PlaybackControls extends StatelessWidget {
         _ModeButton(
           icon: Icons.shuffle_rounded,
           tooltip: queuePlayer.shuffle ? 'Shuffle on' : 'Shuffle off',
+          label: 'Shuffle',
+          toggled: queuePlayer.shuffle,
           on: queuePlayer.shuffle,
           onPressed: () => queuePlayer.setShuffle(!queuePlayer.shuffle),
         ),
@@ -80,6 +82,12 @@ class PlaybackControls extends StatelessWidget {
             LoopMode.all => 'Repeating the queue',
             LoopMode.one => 'Repeating this song',
           },
+          label: 'Repeat',
+          value: switch (queuePlayer.loopMode) {
+            LoopMode.off => 'Off',
+            LoopMode.all => 'All songs',
+            LoopMode.one => 'This song',
+          },
           on: queuePlayer.loopMode != LoopMode.off,
           onPressed: queuePlayer.cycleLoopMode,
         ),
@@ -89,15 +97,23 @@ class PlaybackControls extends StatelessWidget {
 }
 
 /// Shuffle or repeat: a plain icon when off, on a soft accent disc when on.
+/// Shuffle reads as a switch ("Shuffle, off"); repeat as a button with a
+/// value ("Repeat, All songs").
 class _ModeButton extends StatelessWidget {
   final IconData icon;
   final String tooltip;
+  final String label;
+  final String? value;
+  final bool? toggled;
   final bool on;
   final VoidCallback onPressed;
 
   const _ModeButton({
     required this.icon,
     required this.tooltip,
+    required this.label,
+    this.value,
+    this.toggled,
     required this.on,
     required this.onPressed,
   });
@@ -105,8 +121,20 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    void press() {
+      HapticFeedback.selectionClick();
+      onPressed();
+    }
+
     return Semantics(
-      toggled: on,
+      container: true,
+      button: toggled == null,
+      toggled: toggled,
+      label: label,
+      value: value,
+      hint: value == null ? null : 'Double-tap to change',
+      onTap: press,
+      excludeSemantics: true,
       child: SizedBox.square(
         dimension: 44,
         child: Material(
@@ -116,10 +144,7 @@ class _ModeButton extends StatelessWidget {
           child: Tooltip(
             message: tooltip,
             child: InkWell(
-              onTap: () {
-                HapticFeedback.selectionClick();
-                onPressed();
-              },
+              onTap: press,
               child: Icon(icon, size: 22, color: on ? c.accent800 : c.neutral700),
             ),
           ),

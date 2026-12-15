@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../layout/screen_layout.dart';
 import '../state/queue_player.dart';
 import '../theme/organic.dart';
+import '../widgets/accessibility.dart';
 import '../widgets/disc.dart';
 import '../widgets/now_playing_bar.dart';
 import '../widgets/playback_controls.dart';
@@ -68,6 +70,38 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     _sheet.addListener(() => setState(() {}));
+    HardwareKeyboard.instance.addHandler(_onKey);
+  }
+
+  /// App-wide keys: Space plays or pauses when no control has keyboard
+  /// focus (a focused button keeps Space for itself), and Escape closes a
+  /// Player opened from the dock.
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    final route = ModalRoute.of(context);
+    if (route != null && !route.isCurrent) return false;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape && _sheetShown) {
+      _closePlayer();
+      return true;
+    }
+    if (key == LogicalKeyboardKey.space && !_controlHasFocus()) {
+      final queuePlayer = context.read<QueuePlayer>();
+      if (queuePlayer.currentSong == null) return false;
+      HapticFeedback.mediumImpact();
+      queuePlayer.togglePlayPause();
+      return true;
+    }
+    return false;
+  }
+
+  /// Whether a text field or a control that Space would press has focus.
+  static bool _controlHasFocus() {
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null) return false;
+    if (focused.findAncestorStateOfType<EditableTextState>() != null) return true;
+    final activate = Actions.maybeFind<ActivateIntent>(focused);
+    return activate != null && activate.isEnabled(const ActivateIntent());
   }
 
   void _select(int index) {
@@ -78,7 +112,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _arrive.forward(from: 0);
   }
 
-  /// The dock grows into the Player.
+  /// The dock grows into the Player. Under Reduce Motion it just appears.
   void _openPlayer() {
     if (ScreenLayout.of(context) == ScreenLayout.wide) {
       // The Player is already on screen beside Library and Mix.
@@ -87,11 +121,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     }
     if (_index == _playerTab) return;
     HapticFeedback.selectionClick();
-    _sheet.animateTo(1, curve: Curves.easeOutCubic);
+    if (reduceMotion(context)) {
+      _sheet.value = 1;
+    } else {
+      _sheet.animateTo(1, curve: Curves.easeOutCubic);
+    }
   }
 
   void _closePlayer({bool instant = false}) {
-    if (instant) {
+    if (instant || reduceMotion(context)) {
       _sheet.value = 0;
     } else {
       _sheet.animateBack(0, curve: Curves.easeInCubic);
@@ -118,6 +156,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
 
   @override
   void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
     _arrive.dispose();
     _sheet.dispose();
     super.dispose();
@@ -130,12 +169,15 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
     _ => FilterSwitchesScreen(key: _keys[tab]),
   };
 
+  /// The new tab fades in and settles; under Reduce Motion it only fades.
   Widget _arriving(Widget child) => FadeTransition(
     opacity: _arriveCurve,
-    child: SlideTransition(
-      position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(_arriveCurve),
-      child: child,
-    ),
+    child: reduceMotion(context)
+        ? child
+        : SlideTransition(
+            position: Tween(begin: const Offset(0, 0.012), end: Offset.zero).animate(_arriveCurve),
+            child: child,
+          ),
   );
 
   @override
@@ -259,18 +301,29 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   Widget _playerSheet(BuildContext context) {
     final c = Organic.of(context);
     final t = Curves.easeOut.transform(_sheet.value);
+    // To VoiceOver the Player is its own screen: focus moves into it, the
+    // tab and dock behind it are hidden, and a two-finger scrub closes it.
     return Positioned.fill(
-      child: FractionalTranslation(
-        translation: Offset(0, 1 - _sheet.value),
-        child: ClipRRect(
-          // Corners round off as it's pulled down, like a card.
-          borderRadius: BorderRadius.vertical(top: Radius.circular(32 * (1 - t))),
-          child: ColoredBox(
-            color: c.bg,
-            child: PlayerScreen(
-              onClose: _closePlayer,
-              onPull: _pullPlayer,
-              onRelease: _releasePlayer,
+      child: BlockSemantics(
+        child: Semantics(
+          scopesRoute: true,
+          namesRoute: true,
+          explicitChildNodes: true,
+          label: 'Player',
+          onDismiss: _closePlayer,
+          child: FractionalTranslation(
+            translation: Offset(0, 1 - _sheet.value),
+            child: ClipRRect(
+              // Corners round off as it's pulled down, like a card.
+              borderRadius: BorderRadius.vertical(top: Radius.circular(32 * (1 - t))),
+              child: ColoredBox(
+                color: c.bg,
+                child: PlayerScreen(
+                  onClose: _closePlayer,
+                  onPull: _pullPlayer,
+                  onRelease: _releasePlayer,
+                ),
+              ),
             ),
           ),
         ),
@@ -338,19 +391,24 @@ class _TabBar extends StatelessWidget {
             constraints: const BoxConstraints(maxWidth: 560),
             child: SizedBox(
               height: 62 * scale.clamp(1.0, 1.8),
-              child: Row(
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    // Each tab takes a full quarter of the bar, so the whole
-                    // strip is a tap target, not just the word.
-                    Expanded(
-                      child: _TabItem(
-                        label: tabs[i],
-                        selected: i == selected,
-                        onTap: () => onSelected(i),
+              child: Semantics(
+                container: true,
+                explicitChildNodes: true,
+                role: SemanticsRole.tabBar,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < tabs.length; i++)
+                      // Each tab takes a full quarter of the bar, so the whole
+                      // strip is a tap target, not just the word.
+                      Expanded(
+                        child: _TabItem(
+                          label: tabs[i],
+                          selected: i == selected,
+                          onTap: () => onSelected(i),
+                        ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -360,19 +418,27 @@ class _TabBar extends StatelessWidget {
   }
 }
 
+/// A tab in the tab bar or rail. To VoiceOver: "Library, selected, tab".
+/// [isTab] is false for the rail's Settings entry, which opens a page.
 class _TabItem extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
+  final bool isTab;
 
-  const _TabItem({required this.label, required this.selected, required this.onTap});
+  const _TabItem({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.isTab = true,
+  });
 
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final text = AnimatedDefaultTextStyle(
       duration: const Duration(milliseconds: 200),
-      style: Organic.headingStyle(16, height: 1.2, color: selected ? c.accent700 : c.neutral600),
+      style: Organic.headingStyle(16, height: 1.2, color: selected ? c.accent700 : c.neutral700),
       child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
     );
     final mark = AnimatedContainer(
@@ -383,8 +449,13 @@ class _TabItem extends StatelessWidget {
       decoration: BoxDecoration(color: c.accent, borderRadius: BorderRadius.circular(999)),
     );
     return Semantics(
-      selected: selected,
+      container: true,
+      role: isTab ? SemanticsRole.tab : null,
+      selected: isTab ? selected : null,
       button: true,
+      label: label,
+      onTap: onTap,
+      excludeSemantics: true,
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(16),
@@ -417,9 +488,9 @@ class _TabRail extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = Organic.of(context);
     final scale = (MediaQuery.textScalerOf(context).scale(16) / 16).clamp(1.0, 1.8);
-    Widget item(String label, bool isSelected, VoidCallback onTap) => SizedBox(
+    Widget item(String label, bool isSelected, VoidCallback onTap, {bool isTab = true}) => SizedBox(
       height: 56 * scale,
-      child: _TabItem(label: label, selected: isSelected, onTap: onTap),
+      child: _TabItem(label: label, selected: isSelected, onTap: onTap, isTab: isTab),
     );
     return ColoredBox(
       color: c.bg,
@@ -431,9 +502,18 @@ class _TabRail extends StatelessWidget {
             padding: const EdgeInsets.symmetric(vertical: 12),
             child: Column(
               children: [
-                for (var i = 0; i < tabs.length; i++)
-                  item(tabs[i], i == selected, () => onSelected(i)),
-                if (onSettings != null) item('Settings', false, onSettings!),
+                Semantics(
+                  container: true,
+                  explicitChildNodes: true,
+                  role: SemanticsRole.tabBar,
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < tabs.length; i++)
+                        item(tabs[i], i == selected, () => onSelected(i)),
+                    ],
+                  ),
+                ),
+                if (onSettings != null) item('Settings', false, onSettings!, isTab: false),
               ],
             ),
           ),
@@ -473,8 +553,12 @@ class _Sidebar extends StatelessWidget {
         borderRadius: BorderRadius.circular(18),
         clipBehavior: Clip.antiAlias,
         child: Semantics(
+          container: true,
           selected: isSelected,
           button: true,
+          label: label,
+          onTap: onTap,
+          excludeSemantics: true,
           child: InkWell(
             onTap: onTap,
             child: Padding(
@@ -510,7 +594,11 @@ class _Sidebar extends StatelessWidget {
               children: [
                 Padding(
                   padding: const EdgeInsets.fromLTRB(8, 0, 8, 18),
-                  child: Text('Instant Playlist', style: Organic.headingStyle(22)),
+                  child: Semantics(
+                    container: true,
+                    header: true,
+                    child: Text('Instant Playlist', style: Organic.headingStyle(22)),
+                  ),
                 ),
                 item('Library', Icons.library_music_outlined, selected == 0, () => onSelected(0)),
                 item('Tag', Icons.sell_outlined, selected == 2, () => onSelected(2)),
@@ -518,32 +606,39 @@ class _Sidebar extends StatelessWidget {
                 item('Settings', Icons.settings_outlined, false, onSettings),
                 const Spacer(),
                 if (song != null && !playerShown)
-                  Material(
-                    color: Colors.transparent,
-                    child: InkWell(
-                      onTap: onOpenPlayer,
-                      borderRadius: BorderRadius.circular(24),
-                      child: Container(
-                        padding: const EdgeInsets.all(12),
-                        decoration: c.cardDecoration(radius: 24),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Organic.headingStyle(16, color: c.onCard),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Tap to open the Player',
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: c.onCard.withValues(alpha: 0.75),
+                  Semantics(
+                    container: true,
+                    button: true,
+                    label: 'Open player: ${song.title}',
+                    onTap: onOpenPlayer,
+                    excludeSemantics: true,
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: onOpenPlayer,
+                        borderRadius: BorderRadius.circular(24),
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: c.cardDecoration(radius: 24),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Organic.headingStyle(16, color: c.onCard),
                               ),
-                            ),
-                          ],
+                              const SizedBox(height: 2),
+                              Text(
+                                'Tap to open the Player',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: c.onCard.withValues(alpha: 0.75),
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ),
@@ -579,40 +674,49 @@ class _NowPlayingPanel extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Semantics(
+                container: true,
                 button: true,
-                label: 'Open player',
-                child: GestureDetector(
-                  behavior: HitTestBehavior.opaque,
-                  onTap: onOpen,
-                  child: Row(
-                    children: [
-                      PlayerDisc(
-                        size: 74,
-                        progress: queuePlayer.progressListenable,
-                        spinning: queuePlayer.isPlaying,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              song.title,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: Organic.headingStyle(18, height: 1.15),
-                            ),
-                            if (song.artist != null)
-                              Text(
-                                song.artist!,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 13, color: c.neutral700),
-                              ),
-                          ],
+                label: [
+                  'Open player: ${song.title}',
+                  if (song.artist != null) song.artist!,
+                ].join(', '),
+                onTap: onOpen,
+                excludeSemantics: true,
+                child: KeyboardFocus(
+                  onActivate: onOpen,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: onOpen,
+                    child: Row(
+                      children: [
+                        PlayerDisc(
+                          size: 74,
+                          progress: queuePlayer.progressListenable,
+                          spinning: queuePlayer.isPlaying,
                         ),
-                      ),
-                    ],
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                song.title,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: Organic.headingStyle(18, height: 1.15),
+                              ),
+                              if (song.artist != null)
+                                Text(
+                                  song.artist!,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 13, color: c.neutral700),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),

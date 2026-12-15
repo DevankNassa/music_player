@@ -85,6 +85,12 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
 
   final Color shadow;
 
+  /// The stronger palette used with the system's Increase Contrast (or the
+  /// in-app "Stronger contrast" switch): darker fills behind light text,
+  /// darker greys, stronger dividers, and outlines on controls that are
+  /// otherwise only a slightly different shade of the background.
+  final bool strong;
+
   const OrganicColors({
     required this.brightness,
     required this.bg,
@@ -123,6 +129,7 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     required this.onCard,
     required this.cardAccent,
     required this.shadow,
+    this.strong = false,
   });
 
   static const light = OrganicColors(
@@ -233,7 +240,106 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
   );
 
   @override
-  OrganicColors copyWith() => this;
+  OrganicColors copyWith({
+    Color? accent,
+    Color? divider,
+    Color? neutral300,
+    Color? neutral400,
+    Color? neutral500,
+    Color? neutral600,
+    Color? neutral700,
+    Color? neutral800,
+    Color? accent400,
+    Color? accent500,
+    Color? accent600,
+    Color? accent700,
+    Color? accent800,
+    Color? accent2_600,
+    Color? accent2_700,
+    bool? strong,
+  }) => OrganicColors(
+    brightness: brightness,
+    bg: bg,
+    surface: surface,
+    text: text,
+    accent: accent ?? this.accent,
+    accent2: accent2,
+    divider: divider ?? this.divider,
+    neutral100: neutral100,
+    neutral200: neutral200,
+    neutral300: neutral300 ?? this.neutral300,
+    neutral400: neutral400 ?? this.neutral400,
+    neutral500: neutral500 ?? this.neutral500,
+    neutral600: neutral600 ?? this.neutral600,
+    neutral700: neutral700 ?? this.neutral700,
+    neutral800: neutral800 ?? this.neutral800,
+    neutral900: neutral900,
+    accent100: accent100,
+    accent200: accent200,
+    accent300: accent300,
+    accent400: accent400 ?? this.accent400,
+    accent500: accent500 ?? this.accent500,
+    accent600: accent600 ?? this.accent600,
+    accent700: accent700 ?? this.accent700,
+    accent800: accent800 ?? this.accent800,
+    accent2_100: accent2_100,
+    accent2_200: accent2_200,
+    accent2_300: accent2_300,
+    accent2_400: accent2_400,
+    accent2_600: accent2_600 ?? this.accent2_600,
+    accent2_700: accent2_700 ?? this.accent2_700,
+    accent2_800: accent2_800,
+    card: card,
+    cardEnd: cardEnd,
+    cardEdge: cardEdge,
+    onCard: onCard,
+    cardAccent: cardAccent,
+    shadow: shadow,
+    strong: strong ?? this.strong,
+  );
+
+  /// This palette with more contrast, for Increase Contrast. Each ramp step
+  /// moves one or two steps toward the strong end, so every pairing of
+  /// light text on a fill, and of grey text on the background, reaches
+  /// WCAG AA (4.5:1). See ACCESSIBILITY.md, C1.
+  OrganicColors stronger() {
+    if (strong) return this;
+    if (isDark) {
+      return copyWith(
+        divider: const Color(0x66F3E9DA), // text @ 40%
+        neutral300: const Color(0xFF574C40),
+        neutral400: const Color(0xFF8A7F70),
+        neutral500: const Color(0xFF9C9181),
+        neutral600: const Color(0xFFB8AD9C),
+        neutral700: const Color(0xFFD5CBBB),
+        neutral800: const Color(0xFFE6DCCC),
+        accent700: const Color(0xFFFFD2B5),
+        strong: true,
+      );
+    }
+    return copyWith(
+      accent: const Color(0xFF8C491A),
+      divider: const Color(0x73201E1D), // text @ 45%
+      neutral300: const Color(0xFFC0B6A5),
+      neutral400: const Color(0xFF82796A),
+      neutral500: const Color(0xFF5E564B),
+      neutral600: const Color(0xFF574F44),
+      neutral700: const Color(0xFF474238),
+      neutral800: const Color(0xFF34302A),
+      accent400: const Color(0xFFB2622D),
+      accent500: const Color(0xFF8C491A),
+      accent600: const Color(0xFF7A3E15),
+      accent700: const Color(0xFF643312),
+      accent800: const Color(0xFF4A250C),
+      accent2_600: const Color(0xFF56633F),
+      accent2_700: const Color(0xFF3D472B),
+      strong: true,
+    );
+  }
+
+  /// An outline for controls that sit on a near-identical shade (tag tiles,
+  /// fader tracks, seek tracks) when the stronger palette is on.
+  Border? get controlOutline => strong ? Border.all(color: neutral500, width: 1.5) : null;
 
   /// Every colour cross-fades, so switching theme is a dissolve, not a cut.
   @override
@@ -278,6 +384,7 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
       onCard: l((c) => c.onCard),
       cardAccent: l((c) => c.cardAccent),
       shadow: l((c) => c.shadow),
+      strong: t < 0.5 ? strong : other.strong,
     );
   }
 }
@@ -290,8 +397,9 @@ SystemUiOverlayStyle organicOverlayStyle(OrganicColors c) =>
       systemNavigationBarIconBrightness: c.isDark ? Brightness.light : Brightness.dark,
     );
 
-ThemeData organicTheme([Brightness brightness = Brightness.light]) {
-  final c = brightness == Brightness.dark ? OrganicColors.dark : OrganicColors.light;
+ThemeData organicTheme([Brightness brightness = Brightness.light, bool strong = false]) {
+  final base0 = brightness == Brightness.dark ? OrganicColors.dark : OrganicColors.light;
+  final c = strong ? base0.stronger() : base0;
   final scheme = ColorScheme.fromSeed(seedColor: c.accent, brightness: brightness).copyWith(
     primary: c.accent,
     onPrimary: c.bg,
@@ -311,6 +419,8 @@ ThemeData organicTheme([Brightness brightness = Brightness.light]) {
     extensions: [c],
     scaffoldBackgroundColor: c.bg,
     splashFactory: NoSplash.splashFactory,
+    // Keyboard focus: a clear clay tint on buttons, rows and tiles.
+    focusColor: c.accent.withValues(alpha: c.isDark ? 0.34 : 0.26),
     textTheme: base.textTheme.apply(bodyColor: c.text, displayColor: c.text),
     iconTheme: IconThemeData(color: c.text),
     snackBarTheme: SnackBarThemeData(
@@ -344,7 +454,7 @@ ThemeData organicTheme([Brightness brightness = Brightness.light]) {
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
       fillColor: c.surface,
-      hintStyle: TextStyle(color: c.neutral600),
+      hintStyle: TextStyle(color: c.neutral700),
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
       border: pill(c.divider),
       enabledBorder: pill(c.divider),
