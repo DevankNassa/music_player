@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../models/song.dart';
@@ -21,6 +22,7 @@ Future<void> saveTags(BuildContext context, Song song, Set<String> tags) async {
 Future<void> addNewTag(BuildContext context, Song song, String name) async {
   final trimmed = name.trim();
   if (trimmed.isEmpty) return;
+  HapticFeedback.selectionClick();
   await saveTags(context, song, {...song.tags, trimmed});
 }
 
@@ -31,4 +33,33 @@ Song currentLibraryCopy(LibraryStore libraryStore, Song playing) {
     (s) => s.filePath == playing.filePath,
     orElse: () => playing,
   );
+}
+
+/// Removes [tag] from [song], then offers to put it back for a few seconds.
+Future<void> removeTagWithUndo(BuildContext context, Song song, String tag) async {
+  final messenger = ScaffoldMessenger.of(context);
+  final libraryStore = context.read<LibraryStore>();
+  HapticFeedback.lightImpact();
+  await saveTags(context, song, {...song.tags}..remove(tag));
+  if (!song.tags.contains(tag)) return;
+  messenger
+    ..hideCurrentSnackBar()
+    ..showSnackBar(
+      SnackBar(
+        content: Text('Removed "$tag"'),
+        duration: const Duration(seconds: 4),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            HapticFeedback.selectionClick();
+            final latest = currentLibraryCopy(libraryStore, song);
+            try {
+              await libraryStore.setTags(latest, {...latest.tags, tag});
+            } on TagWriteException catch (e) {
+              messenger.showSnackBar(SnackBar(content: Text(e.message)));
+            }
+          },
+        ),
+      ),
+    );
 }
