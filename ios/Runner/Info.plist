@@ -2,6 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+	<!-- Shown once, the first time someone connects Apple Music (optional;
+	     the app works with local files without it). -->
+	<key>NSAppleMusicUsageDescription</key>
+	<string>Instant Playlist uses Apple Music to play songs from your library and subscription, so you can tag them and add them to your mixes alongside your own files.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<!-- No encryption beyond what iOS itself provides, so App Store Connect

@@ -13,7 +13,8 @@ void main() {
     await tester.pumpWidget(const InstantPlaylistApp());
 
     expect(find.text('+ Add'), findsOneWidget);
-    expect(find.text('No songs yet. Tap + Add to add some.'), findsOneWidget);
+    expect(find.text('No songs yet'), findsOneWidget);
+    expect(find.text('Add a folder'), findsOneWidget);
   });
 
   testWidgets('Tab bar switches to the other tabs', (WidgetTester tester) async {

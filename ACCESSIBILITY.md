@@ -3,7 +3,9 @@
 What the app does for people who use VoiceOver, larger text, Increase
 Contrast, Reduce Motion, a keyboard, Voice Control or Switch Control, and how
 to check each part by hand. Written before the build (2026-12-15) as the plan,
-then updated with what was built.
+then updated with what was built. Merged into the 1.1.0 TestFlight build on
+2026-12-16 (Apple Music, iCloud tags, Siri, Ask for a mix, suggested tags);
+the screens 1.1.0 added are in section 15.
 
 ## How to use this sheet
 
@@ -129,6 +131,9 @@ free a fader except a long-press.
 - [ ] Double-tap it: VoiceOver says "chill is on fader 3, set to any."
 - [ ] With all six faders full, double-tap another tag: the message "All 6
   faders are in use. Long-press one to free it." is read out.
+- [ ] Pinned tags (Settings → Pinned tags) show as big buttons above the
+  chips. They read the same: "drive, button", hint "Puts this tag on a free
+  fader". At 135% text and above they're two to a row and grow taller.
 
 ### F8. Reading order · built
 - [ ] In portrait, swiping right from the Mix heading goes: Reset, fader 1 …
@@ -192,6 +197,9 @@ free a fader except a long-press.
   songs." Double-tap opens the list; after that the hint is "Hides the songs".
 - [ ] One song reads "1 song matches" (on screen too).
 - [ ] "Play all" is a button; with 0 matches it's read as dimmed.
+- [ ] Once a fader has a tag, "Save" is a button between the count and Play
+  all. In landscape, or at large text, Save and Play all sit under the count
+  instead of squeezing it.
 - [ ] Each song in the open list is one item: "Midnight City. Tags: drive,
   gym" with the hint "Plays the mix from this song". The playing one starts
   with "Now playing:".
@@ -242,6 +250,9 @@ free a fader except a long-press.
   VoiceOver says "on".
 - [ ] Repeat reads "Repeat, Off, button"; each double-tap reads the next value:
   "All songs", "This song", "Off".
+- [ ] With Apple Music songs in the queue, Shuffle and Repeat are dimmed and
+  read "Not available while Apple Music songs are in the queue". (A queue
+  with Apple Music songs plays in list order.)
 - [ ] The status line under the transport ("Shuffle on · Repeating the queue")
   is read when you reach it.
 
@@ -294,10 +305,15 @@ free a fader except a long-press.
   "Add, button" with the hint "Adds a music folder".
 - [ ] "8 songs · 5 tags" is read, then "Shuffle, button" with the hint "Plays
   the whole library in random order".
+- [ ] With Apple Music connected and files on the phone: "On this phone · 12"
+  and "Apple Music · 30" read as two buttons with "selected" on the current
+  one, then the line about where tags are kept. At large text the labels
+  wrap instead of overflowing.
 
 ### L2. Song rows · built · auto
 - [ ] Each song is one item: "Holocene, Bon Iver. Tags: chill, rain", button,
-  hint "Plays this song".
+  hint "Plays this song". An Apple Music song adds "Apple Music" after the
+  artist.
 - [ ] The playing song starts with "Now playing:" and its hint is "Pauses";
   when paused it starts with "Paused:" and the hint is "Resumes".
 - [ ] A song with no tags or no artist reads naturally (no "Tags:" with nothing
@@ -350,7 +366,10 @@ free a fader except a long-press.
 
 ### S1. Settings page · built · auto
 - [ ] "Back, button" then "Settings" heading; section headings "Appearance",
-  "Music folders", "Tag pad" are headings.
+  "Music folders", "Apple Music" and "Tagging and mixes" are headings.
+- [ ] Each link row (Apple Music, Pinned tags, Suggested tags, Saved mixes,
+  Siri & Shortcuts) is one button: its name, then "New" if it has the badge,
+  then its summary, e.g. "Pinned tags, 2 pinned · chill, rain, button".
 - [ ] Theme choices read "System theme", "Light theme", "Dark theme", buttons,
   with "selected" on the current one. (as-is)
 - [ ] "Disc colour from album art" is one item: its name, "switch button", on
@@ -362,7 +381,6 @@ free a fader except a long-press.
 - [ ] Each folder reads "Music, 240 songs" (or "Scanning…"); its remove button
   reads "Remove folder Music".
 - [ ] "Add folders, button".
-- [ ] "Pinned tags" row reads as one button with its summary.
 
 ### S2. Pinned tags page · built · auto
 - [ ] Each pinned row reads "1, chill, 12 songs", then buttons "Move chill up",
@@ -546,7 +564,38 @@ finger tap or swipe up-then-right for the actions menu.
 - Contrast: the Increase Contrast setting and the in-app switch both pick the
   stronger palette; the default-light fixes in D1 hold.
 
-Last run (2026-12-16): all 57 tests pass (1 skipped, pre-existing).
+- 1.1.0 additions at 100%, 200% and 310%: the On this phone / Apple Music
+  switch, pinned-tag buttons on Mix (label, hint, announcement) and Save,
+  with no overflow and every tap target labelled.
+
+Last run (2026-12-16, merged into 1.1.0): all 83 tests pass (1 skipped,
+pre-existing).
+
+---
+
+## 15. Screens added in 1.1.0 · as-is
+
+These came with 1.1.0 and didn't get their own pass in this build. They use
+standard Flutter controls, which VoiceOver reads by their text. Check them
+and note anything unnamed, out of order or cut off at 200% text; failures
+here become the next round.
+- [ ] Q1. First-run setup (5 steps; replay from Library's empty state, "How
+  does tagging work?"). Each step's title is read first; Next / Skip are
+  buttons.
+- [ ] Q2. Ask for a mix (Mix tab): the field and its button have names; the
+  "Requires Apple Intelligence…" note is read when it's greyed out; after a
+  mix is applied, Undo can be reached.
+- [ ] Q3. Suggested tags card on the Tag tab: "Finding tags…" steps are read;
+  each suggestion says whether it's ticked; Accept works.
+- [ ] Q4. Settings → Suggested tags: each song's chips say ticked or not;
+  "Accept all" is a button.
+- [ ] Q5. Settings → Apple Music: Connect / status read; the playlists list
+  reads each name.
+- [ ] Q6. Settings → Saved mixes: each mix reads its name and faders; play
+  and delete are named buttons. The Save mix sheet's field has a name.
+- [ ] Q7. Settings → Siri & Shortcuts: each phrase is read; buttons named.
+- [ ] Q8. Apple Music songs: the "Apple Music" mark on the Player is read
+  with the artist; the Tags heading reads "Tags · Kept in iCloud".
 
 ---
 

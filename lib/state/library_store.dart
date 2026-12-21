@@ -13,19 +13,37 @@ import '../services/tag_service.dart';
 /// file's own metadata (see TagService), so this store is just an
 /// in-memory reflection of what's on disk for the songs added this run.
 ///
+/// Apple Music songs (see AppleMusicStore) sit next to the files. They have
+/// no file to write into, so their tags go to [appleMusicTagWriter].
+///
 /// Folders added via [addFolder] are watched for new files for the rest of
 /// the session, so dropping a new track into a watched folder adds it
 /// automatically. Picked folders are restored on launch (see
 /// LibraryService.restoreFolders).
 class LibraryStore extends ChangeNotifier {
   final List<Song> _songs = [];
+  List<Song> _appleMusic = const [];
+
+  /// Saves an Apple Music song's tags (in the app and iCloud).
+  Future<void> Function(Song song, Set<String> tags)? appleMusicTagWriter;
   final Set<String> _knownPaths = {};
   final List<String> _watchedFolders = [];
   final Map<String, StreamSubscription<FileSystemEvent>> _watchSubscriptions = {};
   final _tagDeleted = StreamController<String>.broadcast();
   String? _builtInFolder;
 
-  List<Song> get songs => List.unmodifiable(_songs);
+  /// Every song: files first, then Apple Music.
+  List<Song> get songs => List.unmodifiable([..._songs, ..._appleMusic]);
+
+  List<Song> get fileSongs => List.unmodifiable(_songs);
+  List<Song> get appleMusicSongs => _appleMusic;
+
+  /// Replaces the Apple Music songs (when they load, or the user changes
+  /// what to bring in).
+  void setAppleMusicSongs(List<Song> songs) {
+    _appleMusic = List.unmodifiable(songs);
+    notifyListeners();
+  }
   List<String> get watchedFolders => List.unmodifiable(_watchedFolders);
 
   /// The iOS app's own Documents folder, which is always in the library and
@@ -36,9 +54,9 @@ class LibraryStore extends ChangeNotifier {
   /// so screens holding on to it (the Mix faders) can let go.
   Stream<String> get tagDeleted => _tagDeleted.stream;
 
-  Set<String> get allTags => _songs.expand((s) => s.tags).toSet();
+  Set<String> get allTags => songs.expand((s) => s.tags).toSet();
 
-  int songCountWithTag(String tag) => _songs.where((s) => s.tags.contains(tag)).length;
+  int songCountWithTag(String tag) => songs.where((s) => s.tags.contains(tag)).length;
 
   int songCountIn(String folder) => _songs.where((s) => p.isWithin(folder, s.filePath)).length;
 
@@ -115,7 +133,7 @@ class LibraryStore extends ChangeNotifier {
   /// be written keep the tag; their count is returned.
   Future<int> deleteTag(String tag) async {
     var failed = 0;
-    for (final song in _songs.where((s) => s.tags.contains(tag)).toList()) {
+    for (final song in songs.where((s) => s.tags.contains(tag)).toList()) {
       try {
         await setTags(song, {...song.tags}..remove(tag));
       } on TagWriteException {
@@ -170,6 +188,15 @@ class LibraryStore extends ChangeNotifier {
   /// Throws [TagWriteException] if the file couldn't be written, so the UI
   /// can tell the user instead of the tag silently not sticking.
   Future<void> setTags(Song song, Set<String> tags) async {
+    if (song.isAppleMusic) {
+      await appleMusicTagWriter?.call(song, tags);
+      final i = _appleMusic.indexWhere((s) => s.filePath == song.filePath);
+      if (i != -1) {
+        _appleMusic = List.unmodifiable([..._appleMusic]..[i] = song.copyWith(tags: tags));
+        notifyListeners();
+      }
+      return;
+    }
     try {
       await _writeTags(song.filePath, tags);
     } catch (e) {

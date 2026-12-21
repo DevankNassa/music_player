@@ -13,10 +13,12 @@ import 'package:insta_playlist/screens/library_screen.dart';
 import 'package:insta_playlist/screens/player_screen.dart';
 import 'package:insta_playlist/state/library_store.dart';
 import 'package:insta_playlist/state/queue_player.dart';
+import 'package:insta_playlist/state/tag_pad_settings.dart';
 import 'package:insta_playlist/state/theme_settings.dart';
 import 'package:insta_playlist/theme/organic.dart';
 import 'package:insta_playlist/widgets/now_playing_bar.dart';
 import 'package:just_audio_platform_interface/just_audio_platform_interface.dart';
+import 'package:provider/provider.dart';
 
 import 'fake_audio.dart';
 
@@ -589,6 +591,51 @@ void main() {
           }
           expect(tester.takeException(), isNull, reason: tab);
         }
+        semantics.dispose();
+      });
+    }
+  });
+
+  group('1.1.0 additions (sections 2, 5, 8)', () {
+    for (final scale in [1.0, 2.0, 3.1]) {
+      testWidgets('Apple Music switch, pinned buttons and Save at ${scale}x', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await _pumpApp(tester, textScale: scale);
+        final context = tester.element(find.byType(FilterSwitchesScreen, skipOffstage: false));
+        Provider.of<LibraryStore>(context, listen: false).setAppleMusicSongs([
+          Song.appleMusic(id: '1', title: 'Royals', artist: 'Lorde', tags: {'pop'}),
+        ]);
+        Provider.of<TagPadSettings>(context, listen: false).pin('drive');
+        await tester.pump(const Duration(milliseconds: 300));
+
+        // Library: the On this phone / Apple Music switch.
+        await _openTab(tester, 'Library');
+        expect(find.byType(SegmentedButton<bool>), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Library');
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: 'Library');
+
+        // Mix: the pinned tag is a big button that reads like the chips.
+        await _openTab(tester, 'Mix');
+        final mixList = find
+            .descendant(of: find.byType(FilterSwitchesScreen), matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(find.text('+ drive'), 200, scrollable: mixList);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(
+          _node('drive'),
+          isSemantics(isButton: true, hint: 'Puts this tag on a free fader', hasTapAction: true),
+        );
+        tester.semantics.tap(_node('drive'));
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(_announcements.last, 'drive is on fader 1, set to any.');
+        expect(tester.takeException(), isNull, reason: 'Mix');
+
+        // Save appears once a fader has a tag.
+        await tester.scrollUntilVisible(find.text('Save'), -200, scrollable: mixList);
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(find.text('Save'), findsOneWidget);
+        expect(tester.takeException(), isNull, reason: 'Mix results');
+        await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: 'Mix');
         semantics.dispose();
       });
     }

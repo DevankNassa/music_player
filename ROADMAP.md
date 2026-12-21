@@ -18,8 +18,8 @@ user's files, so nothing is saved until the user taps to accept.
    active vocals, drums, bass and other instruments are. Turns into
    suggestions like "slow" / "fast", "calm" / "high energy", "instrumental"
    (no vocal activity), "quiet" / "loud". Apple's docs list no device limit
-   beyond iOS 27, so it should run on iPhones without Apple Intelligence; check
-   on the iPhone 12 mini.
+   beyond iOS 27, so it should run on iPhones without Apple Intelligence
+   (not checkable on the test iPhone 17, which has Apple Intelligence).
 2. **Foundation Models** (Apple Intelligence iPhones only: iPhone 15 Pro and
    later, supported regions). The on-device model gets the title, artist,
    album, the audio results from layer 1, and the user's own tag list, and
@@ -56,10 +56,12 @@ Apple Intelligence.
 
 ### Order
 
-1. App Intents (ships now, testable on the iPhone 12 mini).
-2. Suggested tags with Music Understanding (iOS 27; 12 mini if it runs).
-3. Foundation Models: suggested tags and Ask for a mix (needs an Apple
-   Intelligence iPhone to test, so after the iPhone 16 Plus).
+Test device: iPhone 17 (Apple Intelligence, iOS 27), so every step below
+can be tested on it.
+
+1. App Intents (ships now).
+2. Suggested tags with Music Understanding (iOS 27).
+3. Foundation Models: suggested tags and Ask for a mix.
 4. Apple Music (below; the biggest change).
 
 Build notes: keep the deployment target at iOS 15 and guard the new code with

@@ -70,7 +70,9 @@ class PlaybackControls extends StatelessWidget {
           label: 'Shuffle',
           toggled: queuePlayer.shuffle,
           on: queuePlayer.shuffle,
-          onPressed: () => queuePlayer.setShuffle(!queuePlayer.shuffle),
+          onPressed: queuePlayer.canShuffleAndRepeat
+              ? () => queuePlayer.setShuffle(!queuePlayer.shuffle)
+              : null,
         ),
         Row(mainAxisSize: MainAxisSize.min, children: controls),
         _ModeButton(
@@ -89,7 +91,7 @@ class PlaybackControls extends StatelessWidget {
             LoopMode.one => 'This song',
           },
           on: queuePlayer.loopMode != LoopMode.off,
-          onPressed: queuePlayer.cycleLoopMode,
+          onPressed: queuePlayer.canShuffleAndRepeat ? queuePlayer.cycleLoopMode : null,
         ),
       ],
     );
@@ -106,7 +108,10 @@ class _ModeButton extends StatelessWidget {
   final String? value;
   final bool? toggled;
   final bool on;
-  final VoidCallback onPressed;
+
+  /// Null when the queue has Apple Music songs (see
+  /// [QueuePlayer.canShuffleAndRepeat]): the button is dimmed.
+  final VoidCallback? onPressed;
 
   const _ModeButton({
     required this.icon,
@@ -121,19 +126,25 @@ class _ModeButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Organic.of(context);
+    final enabled = onPressed != null;
     void press() {
       HapticFeedback.selectionClick();
-      onPressed();
+      onPressed?.call();
     }
 
     return Semantics(
       container: true,
       button: toggled == null,
       toggled: toggled,
+      enabled: enabled,
       label: label,
       value: value,
-      hint: value == null ? null : 'Double-tap to change',
-      onTap: press,
+      hint: !enabled
+          ? 'Not available while Apple Music songs are in the queue'
+          : value == null
+          ? null
+          : 'Double-tap to change',
+      onTap: enabled ? press : null,
       excludeSemantics: true,
       child: SizedBox.square(
         dimension: 44,
@@ -144,8 +155,16 @@ class _ModeButton extends StatelessWidget {
           child: Tooltip(
             message: tooltip,
             child: InkWell(
-              onTap: press,
-              child: Icon(icon, size: 22, color: on ? c.accent800 : c.neutral700),
+              onTap: enabled ? press : null,
+              child: Icon(
+                icon,
+                size: 22,
+                color: on
+                    ? c.accent800
+                    : enabled
+                    ? c.neutral700
+                    : c.neutral700.withValues(alpha: 0.38),
+              ),
             ),
           ),
         ),

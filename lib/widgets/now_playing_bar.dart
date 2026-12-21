@@ -105,7 +105,10 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
         ValueListenableBuilder<Duration>(
           valueListenable: queuePlayer.positionListenable,
           builder: (context, position, _) => Text(
-            [if (song.artist != null) song.artist!, formatDuration(position)].join(' · '),
+            [
+              if (song.isAppleMusic) 'Apple Music' else if (song.artist != null) song.artist!,
+              formatDuration(position),
+            ].join(' · '),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: subtitleStyle,
@@ -135,7 +138,7 @@ class _NowPlayingBarState extends State<NowPlayingBar> {
               button: widget.onOpen != null,
               label: [
                 'Now playing: ${song.title}',
-                if (song.artist != null) song.artist!,
+                if (song.isAppleMusic) 'Apple Music' else if (song.artist != null) song.artist!,
               ].join(', '),
               hint: widget.onOpen == null ? null : 'Opens the player',
               onTap: widget.onOpen,

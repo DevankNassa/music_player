@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../layout/screen_layout.dart';
 import '../models/song.dart';
+import '../services/apple_services.dart';
 import '../services/cover_colors.dart';
 import '../state/library_store.dart';
 import '../state/queue_player.dart';
@@ -387,10 +388,21 @@ class _Details extends StatelessWidget {
               ),
             ),
           ),
-          if (song.artist != null)
+          if (song.artist != null || song.isAppleMusic)
             Padding(
               padding: const EdgeInsets.only(top: 4),
-              child: MarqueeText(song.artist!, style: TextStyle(fontSize: 15, color: c.neutral700)),
+              child: Row(
+                children: [
+                  if (song.isAppleMusic) const AppleMusicMark(),
+                  if (song.artist != null)
+                    Flexible(
+                      child: MarqueeText(
+                        song.artist!,
+                        style: TextStyle(fontSize: 15, color: c.neutral700),
+                      ),
+                    ),
+                ],
+              ),
             ),
         ],
       ),
@@ -426,7 +438,12 @@ class _Details extends StatelessWidget {
             ],
           ),
         ),
-        _TagsCard(tags: tags, onRemove: onRemoveTag, onAdd: onAddTag),
+        _TagsCard(
+          tags: tags,
+          note: song.isAppleMusic ? (iCloudTagsEnabled ? 'Kept in iCloud' : 'Kept in the app') : null,
+          onRemove: onRemoveTag,
+          onAdd: onAddTag,
+        ),
       ],
     );
   }
@@ -437,7 +454,10 @@ class _TagsCard extends StatelessWidget {
   final ValueChanged<String> onRemove;
   final VoidCallback onAdd;
 
-  const _TagsCard({required this.tags, required this.onRemove, required this.onAdd});
+  /// Where the tags live, when it's not the song file.
+  final String? note;
+
+  const _TagsCard({required this.tags, required this.onRemove, required this.onAdd, this.note});
 
   @override
   Widget build(BuildContext context) {
@@ -456,7 +476,19 @@ class _TagsCard extends StatelessWidget {
                 child: Semantics(
                   container: true,
                   header: true,
-                  child: Text('Tags', style: Organic.headingStyle(18)),
+                  child: Text.rich(
+                    TextSpan(
+                      text: 'Tags',
+                      style: Organic.headingStyle(18),
+                      children: [
+                        if (note != null)
+                          TextSpan(
+                            text: ' · $note',
+                            style: TextStyle(fontSize: 12, color: c.neutral700),
+                          ),
+                      ],
+                    ),
+                  ),
                 ),
               ),
               Flexible(
