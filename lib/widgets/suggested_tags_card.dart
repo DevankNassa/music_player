@@ -213,7 +213,8 @@ class _SuggestedTagsCardState extends State<SuggestedTagsCard> {
           ],
           Text(
             song.isAppleMusic
-                ? 'Suggested from the song’s details. Tags are kept in iCloud, not in Apple Music.'
+                ? 'Suggested from the song’s details. Tags are kept in '
+                      '${iCloudTagsEnabled ? 'iCloud' : 'the app'}, not in Apple Music.'
                 : found
                 ? 'Shazam knows this song: its details come first, then what it sounds like. '
                       'Nothing is written to the file until you add it.'

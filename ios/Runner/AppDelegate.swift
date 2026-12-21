@@ -20,9 +20,9 @@ import UniformTypeIdentifiers
     if let registrar = registry.registrar(forPlugin: "AppleMusicBridge") {
       AppleMusicBridge.register(with: registrar)
     }
-    if let registrar = registry.registrar(forPlugin: "CloudTags") {
-      CloudTags.register(with: registrar)
-    }
+    // CloudTags isn't registered while iCloud sync is off (iCloudTagsEnabled
+    // in apple_services.dart): without the iCloud entitlement, creating a
+    // CKContainer crashes the app.
     if let registrar = registry.registrar(forPlugin: "Intelligence") {
       Intelligence.register(with: registrar)
     }

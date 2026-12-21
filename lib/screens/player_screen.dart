@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import '../layout/screen_layout.dart';
 import '../models/song.dart';
+import '../services/apple_services.dart';
 import '../services/cover_colors.dart';
 import '../state/library_store.dart';
 import '../state/queue_player.dart';
@@ -439,7 +440,7 @@ class _Details extends StatelessWidget {
         ),
         _TagsCard(
           tags: tags,
-          note: song.isAppleMusic ? 'Kept in iCloud' : null,
+          note: song.isAppleMusic ? (iCloudTagsEnabled ? 'Kept in iCloud' : 'Kept in the app') : null,
           onRemove: onRemoveTag,
           onAdd: onAddTag,
         ),

@@ -1,4 +1,88 @@
-# App Store listing (draft for 1.0.1)
+# App Store listing
+
+## Version 1.1.0 (22 December 2026)
+
+Name, subtitle, keywords and screenshots are unchanged from 1.0.1 below.
+
+### Promotional text
+
+```
+Tag songs as they play, then flip a few faders for a mix like "road trip, never explicit". Now with Apple Music, Siri and Ask for a mix. No ads. Your files play offline.
+```
+
+### Description
+
+```
+Instant Playlist builds playlists from tags you choose. Add a folder of MP3, FLAC or M4A files you own, connect Apple Music if you have it, and start tagging. The app has no songs of its own.
+
+TAG SONGS WHILE THEY PLAY
+Start a tagging session and your library plays one song after another. Tap the tags that fit on the big tag pad while the music keeps going. Tags are anything you like: mood, language, decade, "road trip", "explicit", a friend's name.
+
+INSTANT PLAYLISTS FROM FADERS
+Put up to six tags on faders and set each one:
+• Only: play only songs with this tag
+• Any: play songs with at least one of these tags
+• No: leave out songs with this tag
+Mixes like "chill, but never explicit" or "road trip and sing-along" are one tap away, and the queue follows the faders as you move them. Save the mixes you like.
+
+APPLE MUSIC (OPTIONAL)
+Bring in your Apple Music library and playlists, tag those songs, and mix them with your own files. Needs an Apple Music subscription and iOS 16 or later.
+
+ASK FOR A MIX
+Type "something calm, no Hindi" and the faders set themselves from your own tags. Runs on your iPhone. Needs Apple Intelligence.
+
+SUGGESTED TAGS
+Get tag ideas for a song and tap the ones that fit. For your own files, Shazam can recognise the song (iOS 17 or later), and the app can listen for tempo, energy and vocals (iOS 27 or later).
+
+SIRI AND SHORTCUTS
+Play a saved mix, play a tag, shuffle your library or tag the song that's playing. Needs iOS 17 or later.
+
+YOUR FILES, YOUR TAGS
+For your own files, tags are saved inside the song files themselves, so they stay with your music when you move or sync the files. Tags on Apple Music songs are kept in the app. Add any folder from the Files app, including folders synced from your computer.
+
+PRIVATE BY DESIGN
+No ads, no tracking, and no account with us. Your own files play offline and are never uploaded. To recognise a song, only a short audio fingerprint goes to Apple's Shazam service.
+
+Plays MP3, FLAC, M4A, AAC, WAV, OGG and Opus files, with background playback, lock screen controls, and light and dark themes.
+```
+
+### What's New
+
+```
+• Apple Music: bring in your library and playlists, tag the songs and mix them with your own files
+• Ask for a mix: type what you feel like and the faders set themselves (needs Apple Intelligence)
+• Suggested tags, with help from Shazam
+• Siri and Shortcuts: play a mix or a tag, shuffle, or tag the song that's playing
+• Save your favourite mixes
+• New landscape layouts, and shuffle and repeat on the Player
+• Better VoiceOver support, larger text and a Stronger contrast setting
+• Undo when you remove a tag by mistake
+```
+
+### Review notes
+
+```
+Instant Playlist plays audio files already on the device and, optionally, songs from the user's Apple Music library. It has no account of its own, no server and no in-app purchases. EVERY CORE FEATURE CAN BE TESTED WITHOUT APPLE MUSIC, using the test songs below.
+
+HOW TO TEST (about 3 minutes):
+1. In Safari, download the test songs (12 short test tones with made-up titles, already tagged):
+   https://www.devank.dev/instant-playlist/demo-music.zip
+2. In the Files app, move the zip to On My iPhone > Instant Playlist, then tap it to unzip. This creates a "Demo Music" folder.
+3. Open Instant Playlist. On first launch, a short setup offers to add a music folder and connect Apple Music; both can be skipped. Add the "Demo Music" folder there, or later with "+ Add" in Library. 12 songs appear with their tags.
+4. Mix tab: tap the "chill" chip to put it on a fader, then tap the TOP of that fader so it shows ONLY. Tap the "explicit" chip, then tap the BOTTOM of its fader so it shows NO. "3 songs match" appears. Tap "Play all".
+5. Tag tab: while a song plays, tap any tag to add or remove it. Tags are saved into the song file's own metadata (genre field).
+6. Lock the device: playback continues in the background with lock screen controls.
+
+NEW IN 1.1, ALL OPTIONAL:
+- Apple Music (MusicKit): Settings > Apple Music > Connect. iOS asks for permission. Playing catalogue songs needs the device's own Apple Music subscription (iOS 16+). If permission is refused, the app keeps working with files. Tags on Apple Music songs are kept only in the app; nothing is written to Apple Music.
+- Ask for a mix (Foundation Models, on device): the text box on the Mix tab. It needs Apple Intelligence turned on; otherwise it is greyed out with the reason. It only picks from the user's own tags, so try "chill, no explicit" with the test songs.
+- Suggested tags: on the Tag tab. For the user's own files, ShazamKit (iOS 17+) sends a short audio fingerprint to Apple to recognise the song, and Music Understanding (iOS 27+) analyses the sound on the device. The test songs are made-up tones, so Shazam will not recognise them; this is expected. Apple Music songs are never analysed as audio; their suggestions come from details such as genre and year.
+- Siri and Shortcuts (App Intents, iOS 17+): for example "Shuffle Instant Playlist" or "Play chill songs in Instant Playlist".
+
+The developer receives no data.
+```
+
+# Version 1.0.1
 
 Drafted 2026-12-08 after the Apple "Build and grow your app" event. Check the
 character counts in App Store Connect before saving. Rule kept from

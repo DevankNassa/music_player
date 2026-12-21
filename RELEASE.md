@@ -413,3 +413,16 @@ Test on the iPhone 17:
 - [ ] A queue of files only: Shuffle and Repeat work on the Player.
 - [ ] App Store Connect → Accessibility: claim only the labels whose
       sections pass (table near the end of `ACCESSIBILITY.md`).
+
+## 10. iCloud tag sync (off in 1.1.0)
+
+Decided 22 December 2026: 1.1.0 ships without iCloud sync, because the
+CloudKit schema isn't deployed and it couldn't be tested. To turn it on in a
+later version:
+- [ ] Deploy the CloudKit schema to Production (section 7, *Before
+      submitting*).
+- [ ] Set `iCloudTagsEnabled = true` in `lib/services/apple_services.dart`.
+- [ ] Register `CloudTags` again in `ios/Runner/AppDelegate.swift`.
+- [ ] Set `CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;` again for the
+      Runner target's Debug, Release and Profile configurations.
+- [ ] Test sync and reinstall on a device through TestFlight.

@@ -94,8 +94,11 @@ class _AppleMusicScreenState extends State<AppleMusicScreen> {
           const _Point(
             icon: Icons.sell_outlined,
             title: 'Tag them like any song',
-            text: 'Apple Music songs can’t be written to, so their tags are kept in the app '
-                'and synced with iCloud.',
+            text: iCloudTagsEnabled
+                ? 'Apple Music songs can’t be written to, so their tags are kept in the app '
+                      'and synced with iCloud.'
+                : 'Apple Music songs can’t be written to, so their tags are kept in the app, '
+                      'on this iPhone.',
           ),
           const _Point(
             icon: Icons.tune_rounded,
@@ -164,8 +167,12 @@ class _AppleMusicScreenState extends State<AppleMusicScreen> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
             child: Text(
-              'Apple Music songs can’t be written to, so their tags are kept in the app and '
-              'synced with iCloud. Disconnecting keeps their tags for next time.',
+              iCloudTagsEnabled
+                  ? 'Apple Music songs can’t be written to, so their tags are kept in the app and '
+                        'synced with iCloud. Disconnecting keeps their tags for next time.'
+                  : 'Apple Music songs can’t be written to, so their tags are kept in the app, on '
+                        'this iPhone. Disconnecting keeps them for next time; deleting the app '
+                        'removes them.',
               style: TextStyle(fontSize: 12, color: c.neutral700),
             ),
           ),

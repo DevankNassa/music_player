@@ -167,6 +167,12 @@ class AppleMusicService {
 // ---------------------------------------------------------------------------
 // Tags in iCloud
 
+/// Off until iCloud sync has been tested: the CloudKit schema isn't deployed
+/// to Production, so it would only show errors. While off, nothing calls
+/// CloudKit, tags on Apple Music songs stay on the phone, and the texts say
+/// so. To turn it back on, see "iCloud tag sync" in RELEASE.md.
+const bool iCloudTagsEnabled = false;
+
 enum CloudStatus { unsupported, available, noAccount, restricted, unknown }
 
 class CloudTagRecord {

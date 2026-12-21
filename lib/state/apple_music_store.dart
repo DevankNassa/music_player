@@ -172,6 +172,7 @@ class AppleMusicStore extends ChangeNotifier {
   /// Merges the tags in iCloud with the ones here: the newer change of
   /// each song wins, and ones only here are uploaded.
   Future<void> syncFromCloud() async {
+    if (!iCloudTagsEnabled) return;
     _cloud = await CloudTagsService.status();
     if (_cloud != CloudStatus.available) return notifyListeners();
     try {
