@@ -22,6 +22,8 @@ build/
 **/linux/flutter/ephemeral/
 **/windows/flutter/ephemeral/
 **/macos/Flutter/ephemeral/
+# CMake cache from building the vendored audiotags plugin
+third_party/audiotags/android/.cxx/
 
 # Release signing secrets — never commit these
 android/key.properties

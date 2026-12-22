@@ -66,6 +66,12 @@ Future<void> main() async {
   await _loadFonts();
   JustAudioPlatform.instance = _FakePlatform();
   WidgetsApp.debugAllowBannerOverride = false;
+  // "Ask for a mix" as it looks with Apple Intelligence on. Needs the iOS
+  // check in lib/services/apple_services.dart _call lifted while capturing.
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
+    const MethodChannel('insta_playlist/intelligence'),
+    (call) async => call.method == 'askAvailability' ? 'available' : null,
+  );
   Directory(_out).createSync(recursive: true);
 
   for (final brightness in Brightness.values) {
@@ -102,7 +108,10 @@ Future<void> main() async {
           themeSettings: ThemeSettings(),
         ),
       );
-      await _settle(tester);
+      // The launch cover takes a few seconds to clear.
+      for (var i = 0; i < 8; i++) {
+        await _settle(tester);
+      }
 
       // Library.
       await _shoot(tester, '$theme-library');
