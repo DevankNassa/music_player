@@ -69,7 +69,8 @@ Output: `build/app/outputs/flutter-apk/app-release.apk`
 
 Requires `android/key.properties` and the release keystore it points to (both
 git-ignored, see `android/app/build.gradle.kts`). Without them, release
-builds fall back to the debug signing key.
+APKs fall back to the debug signing key, and `flutter build appbundle`
+stops with an error, because Google Play rejects a debug-signed `.aab`.
 
 ## Known gaps
 

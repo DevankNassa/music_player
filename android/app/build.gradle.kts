@@ -24,7 +24,7 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
+        // Permanent once the app is on Google Play; never change it (see RELEASE.md).
         applicationId = "com.devanknassa.insta_playlist"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
@@ -53,13 +53,26 @@ android {
         release {
             // Falls back to the debug key if key.properties isn't present
             // (e.g. a fresh checkout before generating a release keystore),
-            // so `flutter run --release` still works.
+            // so `flutter run --release` still works. Release .aab builds
+            // refuse to do this; see the check below.
             signingConfig = if (hasKeystoreProperties) {
                 signingConfigs.getByName("release")
             } else {
                 signingConfigs.getByName("debug")
             }
         }
+    }
+}
+
+// A release .aab is only ever uploaded to Google Play, which rejects one
+// signed with the debug key. Stop before building one without the upload key.
+gradle.taskGraph.whenReady {
+    if (!hasKeystoreProperties && allTasks.any { it.path == ":app:bundleRelease" }) {
+        throw GradleException(
+            "android/key.properties is missing, so this release .aab would be signed " +
+                "with the debug key and Google Play would reject it. Restore " +
+                "key.properties and the upload keystore (see RELEASE.md), then rebuild.",
+        )
     }
 }
 
