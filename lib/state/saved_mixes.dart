@@ -15,10 +15,10 @@ class SavedMixes extends ChangeNotifier {
   SavedMix? byId(String id) => _mixes.where((m) => m.id == id).firstOrNull;
 
   /// The mix called [name], ignoring case and spaces, as Siri hears it.
-  SavedMix? byName(String name) {
-    String norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
-    return _mixes.where((m) => norm(m.name) == norm(name)).firstOrNull;
-  }
+  SavedMix? byName(String name) =>
+      _mixes.where((m) => _norm(m.name) == _norm(name)).firstOrNull;
+
+  static String _norm(String s) => s.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
 
   Future<void> load() async {
     final json = await _file.read();
@@ -43,11 +43,14 @@ class SavedMixes extends ChangeNotifier {
     return mix;
   }
 
-  void rename(SavedMix mix, String name) {
+  /// False when another mix already has [name]: Siri goes by the name.
+  bool rename(SavedMix mix, String name) {
     final i = _mixes.indexWhere((m) => m.id == mix.id);
-    if (i == -1 || name.trim().isEmpty) return;
+    if (i == -1 || name.trim().isEmpty) return true;
+    if (_mixes.any((m) => m.id != mix.id && _norm(m.name) == _norm(name))) return false;
     _mixes[i] = mix.rename(name.trim());
     _changed();
+    return true;
   }
 
   void delete(SavedMix mix) {

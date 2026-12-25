@@ -114,13 +114,30 @@ class LibraryStore extends ChangeNotifier {
   int get scanDone => _scanDone;
   int get scanTotal => _scanTotal;
 
-  Future<void> addFolder(String folderPath, {bool builtIn = false}) async {
+  /// The folder is listed (and watched) straight away; its songs follow as
+  /// they're read.
+  Future<void> addFolder(String folderPath, {bool builtIn = false}) {
     if (builtIn) _builtInFolder = folderPath;
+    if (!_watchedFolders.contains(folderPath)) {
+      _watchedFolders.add(folderPath);
+      _watchFolder(folderPath);
+    }
+    final scan = _scanFolder(folderPath, builtIn: builtIn);
+    _scans.add(scan);
+    return scan.whenComplete(() => _scans.remove(scan));
+  }
+
+  /// The folder scans running now.
+  final Set<Future<void>> _scans = {};
+
+  Future<void> _scanFolder(String folderPath, {required bool builtIn}) async {
+    bool removed() => !_watchedFolders.contains(folderPath);
     _scansRunning++;
     notifyListeners();
     try {
       final index = LibraryIndex(folderPath, builtIn: builtIn);
       final (:files, :upToDate) = await index.scan();
+      if (removed()) return;
       // Files that haven't changed since last time show up at once.
       final known = [for (final f in files) ?f.song];
       addSongs(known);
@@ -136,6 +153,7 @@ class LibraryStore extends ChangeNotifier {
       for (var i = 0; i < unread.length; i += _readsAtOnce) {
         final files = unread.skip(i).take(_readsAtOnce).toList();
         final read = await Future.wait([for (final f in files) LibraryService.readSong(f.path)]);
+        if (removed()) return;
         for (final (j, r) in read.indexed) {
           batch.add(r.song);
           // One that couldn't be read is tried again next time.
@@ -156,10 +174,6 @@ class LibraryStore extends ChangeNotifier {
         _scanTotal = 0;
       }
       notifyListeners();
-    }
-    if (!_watchedFolders.contains(folderPath)) {
-      _watchedFolders.add(folderPath);
-      _watchFolder(folderPath);
     }
   }
 
@@ -211,18 +225,44 @@ class LibraryStore extends ChangeNotifier {
         failed++;
       }
     }
-    _tagDeleted.add(tag);
+    // While a song still has it, its pin and fader stay too.
+    if (failed == 0) _tagDeleted.add(tag);
     return failed;
   }
 
   /// Picks up songs added to, changed in or deleted from the folders while
   /// the app wasn't watching, e.g. synced by Syncthing while in the
   /// background, or on iOS, where folders can't be watched at all.
-  Future<void> rescanFolders() async {
+  Future<void> rescanFolders() {
+    // One at a time; a change noticed during a rescan gets another one.
+    if (_rescan case final running?) {
+      _rescanAgain = true;
+      return running;
+    }
+    return _rescan = () async {
+      try {
+        do {
+          _rescanAgain = false;
+          // A folder still being read isn't complete enough to compare with.
+          await Future.wait([..._scans]);
+          await _rescanOnce();
+        } while (_rescanAgain);
+      } finally {
+        _rescan = null;
+      }
+    }();
+  }
+
+  Future<void>? _rescan;
+  bool _rescanAgain = false;
+
+  Future<void> _rescanOnce() async {
+    // Folders added from here on have their own scan.
+    final folders = [..._watchedFolders];
     final onDisk = <String>{};
     final found = <String, Song>{};
     final savesBefore = _saveCount;
-    for (final folder in [..._watchedFolders]) {
+    for (final folder in folders) {
       final index = LibraryIndex(folder, builtIn: folder == _builtInFolder);
       final (:files, :upToDate) = await index.scan();
       for (final file in files) {
@@ -242,7 +282,7 @@ class LibraryStore extends ChangeNotifier {
 
     final before = _songs.length;
     _songs.removeWhere((s) {
-      final inFolder = _watchedFolders.any((f) => p.isWithin(f, s.filePath));
+      final inFolder = folders.any((f) => p.isWithin(f, s.filePath));
       final gone = inFolder && !onDisk.contains(s.filePath);
       if (gone) _knownPaths.remove(s.filePath);
       return gone;
@@ -274,17 +314,19 @@ class LibraryStore extends ChangeNotifier {
   void _watchFolder(String folderPath) {
     if (!FileSystemEntity.isWatchSupported) return;
     final sub = Directory(folderPath)
-        .watch(events: FileSystemEvent.create, recursive: true)
-        .listen((event) async {
-      if (event.isDirectory) return;
-      if (!isAudioFile(event.path)) return;
-      if (!_knownPaths.add(event.path)) return;
-      final song = await LibraryService.loadSongFromPath(event.path);
-      _songs.add(song);
-      notifyListeners();
+        .watch(recursive: true)
+        .listen((event) {
+      final paths = [event.path, if (event is FileSystemMoveEvent) ?event.destination];
+      if (!event.isDirectory && !paths.any(isAudioFile)) return;
+      // A song being copied in keeps changing; read it once that stops.
+      _settled?.cancel();
+      _settled = Timer(_settleTime, () => unawaited(rescanFolders()));
     }, onError: (_) {});
     _watchSubscriptions[folderPath] = sub;
   }
+
+  Timer? _settled;
+  static const _settleTime = Duration(seconds: 2);
 
   /// Shows [tags] on [song] at once and saves them to its file, one save at
   /// a time per file. Throws [TagWriteException] and puts the old tags back
@@ -367,6 +409,7 @@ class LibraryStore extends ChangeNotifier {
 
   @override
   void dispose() {
+    _settled?.cancel();
     for (final sub in _watchSubscriptions.values) {
       sub.cancel();
     }

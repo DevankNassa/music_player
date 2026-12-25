@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
@@ -101,7 +103,11 @@ class _FilterSwitchesScreenState extends State<FilterSwitchesScreen> {
     if (name == null || !mounted) return;
     savedMixes.save(name, mix.faders);
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text('Saved “$name”. Siri can play it too.')));
+        .showSnackBar(
+          SnackBar(
+            content: Text('Saved “$name”.${Platform.isIOS ? ' Siri can play it too.' : ''}'),
+          ),
+        );
   }
 
   /// "Road trip": the first Only (or Any) tag, capitalised.

@@ -11,6 +11,7 @@ import '../widgets/folder_actions.dart';
 import '../widgets/organic.dart';
 import 'apple_music_screen.dart';
 import 'home_screen.dart';
+import 'settings_screen.dart';
 
 /// First run: five short screens on how the app works, with adding music
 /// as step 2. Shown once; Skip goes straight to the app.
@@ -74,7 +75,8 @@ class _SetupScreenState extends State<SetupScreen> {
     await library.addFolder(folder);
     if (!mounted) return;
     setState(() => _adding = false);
-    _next();
+    // Unless they moved on while the folder was being read.
+    if (_step == 1) _next();
   }
 
   Future<void> _connectAppleMusic() async {
@@ -115,7 +117,7 @@ class _SetupScreenState extends State<SetupScreen> {
                 icon: Icons.music_note_rounded,
                 title: 'Connect Apple Music',
                 text: appleMusic.isConnected
-                    ? 'Connected · ${appleMusic.songCount} songs'
+                    ? 'Connected · ${songsText(appleMusic.songCount)}'
                     : 'Bring in your library and playlists. You can do this later in Settings.',
                 onTap: _connectAppleMusic,
               ),

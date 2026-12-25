@@ -48,7 +48,8 @@ between your devices and come back after a reinstall. Apple stores this data
 under your Apple Account; the developer cannot read it. To stop syncing, turn
 off iCloud for Instant Playlist in Settings → [your name] → iCloud. Without
 iCloud, and in earlier versions, these tags stay on your device only and are
-removed when you delete the app. Tags on your own files are saved inside those
+removed when you delete the app. Test versions of 1.1 on TestFlight, up to
+build 11, already included an unfinished version of this sync. Tags on your own files are saved inside those
 files, not in iCloud.
 
 ## On-device features

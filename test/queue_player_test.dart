@@ -87,4 +87,18 @@ void main() {
     await pumpEventQueue();
     expect(player.currentSong?.title, 'a');
   });
+
+  test('next and previous still move on while one song repeats', () async {
+    final player = await playing([a, b, c], 1, QueueSource.library);
+    await player.cycleLoopMode();
+    await player.cycleLoopMode();
+    await pumpEventQueue();
+    await player.next();
+    await pumpEventQueue();
+    expect(player.currentSong?.title, 'c');
+    await player.previous();
+    await player.previous();
+    await pumpEventQueue();
+    expect(player.currentSong?.title, 'a');
+  });
 }

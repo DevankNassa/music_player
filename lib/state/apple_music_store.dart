@@ -154,10 +154,13 @@ class AppleMusicStore extends ChangeNotifier {
       _canPlayCatalog = await AppleMusicService.canPlayCatalog();
       _playlists = await AppleMusicService.playlists();
       _playlistIds.removeWhere((id) => !_playlists.any((p) => p.id == id));
-      _tracks = await AppleMusicService.songs(
+      final tracks = await AppleMusicService.songs(
         library: _includeLibrary,
         playlistIds: _playlistIds.toList(),
       );
+      // Disconnected meanwhile: don't bring the songs back.
+      if (!_enabled) return;
+      _tracks = tracks;
       _songsFile.write([for (final t in _tracks) t.toJson()]);
       _publish();
     } on PlatformException {

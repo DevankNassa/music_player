@@ -301,7 +301,7 @@ Test on a device (TestFlight build):
 - [ ] First-run setup shows once on a fresh install, then never again.
 
 Before submitting:
-- [ ] CloudKit Console (https://icloud.developer.apple.com): **deploy the
+- [x] (done 25 December 2026) CloudKit Console (https://icloud.developer.apple.com): **deploy the
       schema from Development to Production** before testing iCloud sync in
       TestFlight. TestFlight and App Store builds use *Production*, and
       Production can't create record types itself. With no Mac for debug
@@ -420,13 +420,9 @@ Built 25 December 2026. Tags on Apple Music songs sync through the user's
 private iCloud database (it was off in 1.1.0).
 
 Before testing sync, and before any release:
-- [ ] CloudKit Console: create the `SongTags` record type and deploy it to
-      Production (section 7, *Before submitting*, has the exact fields).
-      Until then the Apple Music page shows an iCloud error and tags stay on
-      the phone; they go up by themselves once it's deployed.
-- [ ] Copy the iCloud and Apple Music parts of `docs/privacy-policy.md` to the
-      hosted page **before** anyone outside gets this build. The live policy
-      promises it will be updated first.
+- [x] CloudKit Console: `SongTags` record type deployed to Production (done
+      25 December 2026).
+- [x] Hosted privacy policy updated for 1.2 (live 25 December 2026).
 - [ ] Update the store texts: *What's New* and "Tags on Apple Music songs are
       kept in the app" in `store/appstore/listing.md`.
 
@@ -450,3 +446,8 @@ Test on the iPhone, with **copies** of songs:
 - [ ] Play a saved mix, open the Mix tab: the order stays shuffled.
 - [ ] A queue of over 500 songs with the phone locked for an hour.
 - [ ] A sideloaded build (free Apple ID) opens and doesn't crash.
+- [ ] Library search with Apple Music connected finds songs on both sides.
+- [ ] Suggested tags: listen to 5, leave the screen, come back: the list to
+      review is still there.
+- [ ] VoiceOver: a saved mix can be renamed and deleted with its ⋯ button.
+- [ ] Repeat one song, then Next: it moves to the next song.

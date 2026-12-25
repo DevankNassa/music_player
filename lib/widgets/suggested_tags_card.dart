@@ -459,11 +459,15 @@ class SuggestionChip extends StatelessWidget {
                   color: added ? c.neutral100 : c.accent700,
                 ),
                 SizedBox(width: small ? 4 : 6),
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontSize: small ? 13 : 15,
-                    color: added ? c.neutral100 : c.accent700,
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: small ? 13 : 15,
+                      color: added ? c.neutral100 : c.accent700,
+                    ),
                   ),
                 ),
               ],

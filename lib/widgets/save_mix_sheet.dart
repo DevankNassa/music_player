@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 
 import '../theme/organic.dart';
@@ -62,7 +64,7 @@ class _SaveMixSheetState extends State<_SaveMixSheet> {
           ),
           const SizedBox(height: 10),
           Text(
-            name.isEmpty
+            name.isEmpty || !Platform.isIOS
                 ? 'The mix keeps its faders, so new songs you tag later join it.'
                 : 'Siri will know it as “$name”. The mix keeps its faders, so new songs '
                       'you tag later join it.',

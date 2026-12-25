@@ -70,3 +70,43 @@ Mockups: the "Polish" and "Screen sizes" pages of the design canvas
   Reduce Motion; keyboard focus rings and shortcuts; layouts that hold at
   200% and the largest text size.
 - Automated: `flutter test test/accessibility_test.dart`.
+
+## 5. Left over from the December 2026 reviews
+
+From the slop audit, the bug review and the speed hunt of 24 and 25 December
+2026. Everything else they found is in 1.2.0. These were left out because they
+need a device, a decision, or more change than 1.2.0 should carry.
+
+Bugs:
+- [ ] Android: if writing a tagged song back fails twice (SD card pulled out),
+      the song can still be cut short. 1.2.0 keeps a good copy in the app's
+      `recovered` folder and says where. Putting it back is still by hand, and
+      this path has only been compiled, not tried on a phone.
+- [ ] Linux and Android: changes inside subfolders aren't noticed until the
+      app is opened again, because the system only watches the top folder.
+- [ ] If Apple Music can't find one of the queued songs, the wrong title shows
+      (`AppleMusicBridge.swift`, `play`). Needs an iPhone to check.
+- [ ] Songs looked up before Apple Music was connected never get their year or
+      lyrics details (`tag_suggestions.dart`, `match`).
+- [ ] Song analysis and the list to review are stored by full path, so an iOS
+      update that moves the app folder probably loses them.
+- [ ] Pinned tags that no song has any more still use up pin slots.
+- [ ] A half-typed new tag is dropped when you tap elsewhere. May be intended.
+- [ ] Android tablets: Back can seem dead after rotating with the Player open.
+- [ ] Linux: the test build crashed when playing a song on the dev PC (library
+      clash). Not looked into.
+
+Clean-up (no change for users):
+- [ ] Repeated code in the screens and widgets, about 150 lines.
+- [ ] Wrappers and options nobody needs, about 65 lines.
+- [ ] Old Xcode checks in `Intelligence.swift`. Needs a Mac build to confirm.
+- [ ] `store/appstore/src/capture_test.dart` copies `test/fake_audio.dart`.
+- [ ] Outdated text in `ROADMAP.md`, `SPEC.md`, `ACCESSIBILITY.md`,
+      `README.md`, the old 1.0.1 steps in `store/appstore/listing.md`, and
+      sections 1 to 4 here.
+- [ ] Nothing runs the tests automatically on GitHub.
+
+Decisions:
+- [ ] Keep or delete the `web`, `windows` and `macos` folders? Never built or
+      shipped, about 2,600 lines.
+- [ ] Shorten the 1.25 s launch animation?

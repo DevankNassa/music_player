@@ -177,9 +177,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
         ? libraryStore.appleMusicSongs
         : libraryStore.fileSongs;
     final untagged = library.where((s) => s.tags.isEmpty).length;
-    final tagCount = libraryStore.allTags.length;
+    final tagCount = split
+        ? library.expand((s) => s.tags).toSet().length
+        : libraryStore.allTags.length;
     final queuePlayer = context.watch<QueuePlayer>();
-    final songs = _searching ? _matching(library, _query.text) : library;
+    // Searching looks on both sides, files and Apple Music.
+    final songs = _searching && _query.text.trim().isNotEmpty
+        ? _matching(libraryStore.songs, _query.text)
+        : library;
 
     return SafeArea(
       bottom: false,
@@ -252,7 +257,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
                             container: true,
                             button: true,
                             label: 'Add',
-                            hint: Platform.isIOS || Platform.isAndroid
+                            hint: Platform.isAndroid || (Platform.isIOS && !appleMusic.isSupported)
                                 ? 'Adds a music folder'
                                 : 'Adds music',
                             onTap: _showAddSheet,

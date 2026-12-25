@@ -25,8 +25,8 @@ class PinnedTagsScreen extends StatelessWidget {
       action: 'Delete tag',
     );
     if (!confirmed) return;
-    tagPad.unpin(tag);
     final failed = await libraryStore.deleteTag(tag);
+    if (failed == 0) tagPad.unpin(tag);
     if (failed > 0) {
       messenger.showSnackBar(
         SnackBar(content: Text("Couldn't remove \"$tag\" from ${songsText(failed)}.")),

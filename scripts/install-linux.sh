@@ -13,9 +13,12 @@ icon_dir="$HOME/.local/share/icons/hicolor/1024x1024/apps"
 
 flutter build linux --release
 
+# Copied in full before the old version goes, so a failed copy leaves it alone.
+mkdir -p "$bin_dir" "$apps_dir" "$icon_dir"
+rm -rf "$install_dir.new"
+cp -r build/linux/x64/release/bundle "$install_dir.new"
 rm -rf "$install_dir"
-mkdir -p "$install_dir" "$bin_dir" "$apps_dir" "$icon_dir"
-cp -r build/linux/x64/release/bundle/. "$install_dir"
+mv "$install_dir.new" "$install_dir"
 ln -sf "$install_dir/insta_playlist" "$bin_dir/insta-playlist"
 cp ios/Runner/Assets.xcassets/AppIcon.appiconset/Icon-App-1024x1024@1x.png "$icon_dir/$app_id.png"
 

@@ -108,6 +108,8 @@ void main() {
 
     await p.cycleLoopMode();
     expect(p.loopMode, LoopMode.one);
+    await previous(p);
+    check(p, 's1998');
     await next(p);
     check(p, 's1999');
 

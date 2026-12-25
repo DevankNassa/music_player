@@ -53,7 +53,10 @@ class SavedMixesScreen extends StatelessWidget {
       title: 'Rename mix',
       action: 'Rename',
     );
-    if (name != null && name.trim().isNotEmpty) saved.rename(mix, name.trim());
+    if (name == null || saved.rename(mix, name) || !context.mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('You already have a mix called “${name.trim()}”.')),
+    );
   }
 
   Future<void> _delete(BuildContext context, SavedMix mix) async {
@@ -66,6 +69,36 @@ class SavedMixesScreen extends StatelessWidget {
       action: 'Delete',
     );
     if (ok) saved.delete(mix);
+  }
+
+  Future<void> _showOptions(BuildContext context, SavedMix mix) async {
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.edit_outlined),
+              title: const Text('Rename'),
+              onTap: () => Navigator.of(sheet).pop('rename'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_outline_rounded),
+              title: const Text('Delete'),
+              onTap: () => Navigator.of(sheet).pop('delete'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 'rename':
+        await _rename(context, mix);
+      case 'delete':
+        await _delete(context, mix);
+    }
   }
 
   @override
@@ -118,35 +151,14 @@ class SavedMixesScreen extends StatelessWidget {
                     ),
                   ),
                   confirmDismiss: (_) async {
-                    final choice = await showModalBottomSheet<String>(
-                      context: context,
-                      builder: (sheet) => SafeArea(
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ListTile(
-                              leading: const Icon(Icons.edit_outlined),
-                              title: const Text('Rename'),
-                              onTap: () => Navigator.of(sheet).pop('rename'),
-                            ),
-                            ListTile(
-                              leading: const Icon(Icons.delete_outline_rounded),
-                              title: const Text('Delete'),
-                              onTap: () => Navigator.of(sheet).pop('delete'),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                    if (!context.mounted) return false;
-                    if (choice == 'rename') await _rename(context, mix);
-                    if (choice == 'delete' && context.mounted) await _delete(context, mix);
+                    await _showOptions(context, mix);
                     return false;
                   },
                   child: _MixRow(
                     mix: mix,
                     count: applyFilters(library.songs, mix.toSwitches()).length,
                     onTap: () => _play(context, mix),
+                    onOptions: () => _showOptions(context, mix),
                   ),
                 ),
             ],
@@ -171,7 +183,15 @@ class _MixRow extends StatelessWidget {
   final int count;
   final VoidCallback onTap;
 
-  const _MixRow({required this.mix, required this.count, required this.onTap});
+  /// Swiping can't be done with VoiceOver or a keyboard, so there's a button.
+  final VoidCallback onOptions;
+
+  const _MixRow({
+    required this.mix,
+    required this.count,
+    required this.onTap,
+    required this.onOptions,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -205,6 +225,11 @@ class _MixRow extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Rename or delete ${mix.name}',
+            icon: Icon(Icons.more_horiz_rounded, color: c.neutral700),
+            onPressed: onOptions,
           ),
         ],
       ),

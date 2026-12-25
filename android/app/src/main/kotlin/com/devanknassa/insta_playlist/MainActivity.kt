@@ -117,7 +117,15 @@ private class MusicFolderAccess(private val activity: Activity) {
                 try {
                     copy()
                 } catch (e: java.io.IOException) {
-                    copy()
+                    try {
+                        copy()
+                    } catch (e: java.io.IOException) {
+                        // Dart deletes its copy after this, and it may be the
+                        // only whole one left.
+                        val kept = File(activity.getExternalFilesDir("recovered"), song.name)
+                        tagged.copyTo(kept, overwrite = true)
+                        throw java.io.IOException("The song may be damaged. A good copy is at $kept", e)
+                    }
                 }
                 activity.runOnUiThread { result.success(null) }
             } catch (e: Exception) {

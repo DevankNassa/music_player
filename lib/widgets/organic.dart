@@ -170,9 +170,13 @@ class TagPill extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(
-            tag,
-            style: TextStyle(color: c.neutral100, fontWeight: FontWeight.w600, fontSize: 13),
+          Flexible(
+            child: Text(
+              tag,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: c.neutral100, fontWeight: FontWeight.w600, fontSize: 13),
+            ),
           ),
           SizedBox.square(
             dimension: 34,
@@ -641,12 +645,15 @@ class MarqueeText extends StatefulWidget {
 class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStateMixin {
   late final AnimationController _drift = AnimationController(vsync: this);
   double _overflow = 0;
+  bool _still = false;
 
   /// Roughly 30 pt a second, with a pause at each end.
   void _sync(double overflow) {
-    if (overflow == _overflow) return;
+    final still = overflow <= 0 || reduceMotion(context);
+    if (overflow == _overflow && still == _still) return;
     _overflow = overflow;
-    if (overflow <= 0 || MediaQuery.disableAnimationsOf(context)) {
+    _still = still;
+    if (still) {
       _drift.stop();
       _drift.value = 0;
       return;
@@ -663,7 +670,10 @@ class _MarqueeTextState extends State<MarqueeText> with SingleTickerProviderStat
 
   @override
   Widget build(BuildContext context) {
-    final style = DefaultTextStyle.of(context).style.merge(widget.style);
+    // Measured the way Text draws it, so with Bold Text too.
+    final style = DefaultTextStyle.of(context).style
+        .merge(widget.style)
+        .merge(MediaQuery.boldTextOf(context) ? const TextStyle(fontWeight: FontWeight.bold) : null);
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(

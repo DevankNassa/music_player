@@ -371,6 +371,7 @@ class QueuePlayer extends ChangeNotifier {
     if (!hasNext) return;
     if (_mixed) return _edit(() => _jumpTo(_mixedIndex + 1));
     if (_long) return _step(1);
+    if (loopMode == LoopMode.one) return _skipInOrder(1);
     await _player.seekToNext();
   }
 
@@ -378,7 +379,16 @@ class QueuePlayer extends ChangeNotifier {
     if (!hasPrevious) return;
     if (_mixed) return _edit(() => _jumpTo(_mixedIndex - 1));
     if (_long) return _step(-1);
+    if (loopMode == LoopMode.one) return _skipInOrder(-1);
     await _player.seekToPrevious();
+  }
+
+  /// While one song repeats, the player's own skips stay on it.
+  Future<void> _skipInOrder(int by) async {
+    final order = _player.effectiveIndices;
+    final place = order.indexOf(_player.currentIndex ?? 0);
+    if (place == -1) return;
+    await _player.seek(Duration.zero, index: order[(place + by) % order.length]);
   }
 
   // --- Long queues ---------------------------------------------------------
@@ -459,7 +469,6 @@ class QueuePlayer extends ChangeNotifier {
 
   /// Skips to the next or previous song.
   Future<void> _step(int by) async {
-    if (_longLoop == LoopMode.one) return _player.seek(Duration.zero);
     final index = (_player.currentIndex ?? 0) + by;
     if (index >= _validFrom && index < _sequence.length) {
       return _player.seek(Duration.zero, index: index);

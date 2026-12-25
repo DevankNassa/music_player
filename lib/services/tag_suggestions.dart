@@ -82,7 +82,6 @@ const _genreTags = {
   'soundtrack': ['soundtrack', 'movie'],
   'dance': ['dance', 'party'],
   'electronic': ['electronic', 'edm'],
-  'classical': ['classical', 'instrumental'],
   'children\'s music': ['kids', 'family'],
 };
 

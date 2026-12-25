@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../services/apple_services.dart';
+import '../models/saved_mix.dart';
 import '../state/mix_state.dart';
 import '../theme/organic.dart';
 
@@ -55,6 +57,9 @@ class _AskForMixState extends State<AskForMix> with WidgetsBindingObserver {
     if (mounted) setState(() => _availability = a);
   }
 
+  /// The faders as the last answer set them.
+  List<Fader> _applied = const [];
+
   Future<void> _ask() async {
     final request = _text.text.trim();
     if (request.isEmpty || _busy) return;
@@ -78,6 +83,7 @@ class _AskForMixState extends State<AskForMix> with WidgetsBindingObserver {
         final faders = MixState.fadersFrom(only: answer.only, any: answer.any, never: answer.never);
         mix.apply(faders);
         _setCount = faders.length;
+        _applied = mix.faders;
         _result = _Result.set;
         HapticFeedback.lightImpact();
       }
@@ -146,7 +152,8 @@ class _AskForMixState extends State<AskForMix> with WidgetsBindingObserver {
               ),
             ),
           ),
-          if (_result == _Result.set && mix.canUndo)
+          // Undo is only for these faders, not a saved mix loaded since.
+          if (_result == _Result.set && mix.canUndo && listEquals(mix.faders, _applied))
             Padding(
               padding: const EdgeInsets.fromLTRB(10, 6, 0, 0),
               child: Row(

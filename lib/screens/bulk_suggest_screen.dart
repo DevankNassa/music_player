@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import '../models/song.dart';
 import '../services/apple_services.dart';
+import '../services/json_file.dart';
 import '../services/tag_suggestions.dart';
 import '../state/library_store.dart';
 import '../theme/organic.dart';
@@ -33,6 +34,32 @@ class _Review {
         for (final t in tags)
           if (t.sure) t.tag,
       };
+
+  _Review._(this.song, this.tags, this.ticked);
+
+  Map<String, Object?> toJson() => {
+    'path': song.filePath,
+    'tags': [
+      for (final t in tags) {'tag': t.tag, 'new': t.isNew, 'sure': t.sure},
+    ],
+    'ticked': ticked.toList(),
+  };
+
+  /// Null when it's damaged or the song is gone.
+  static _Review? fromJson(Object? json, Map<String, Song> songs) {
+    if (json case {
+      'path': final String path,
+      'tags': final List<Object?> tags,
+      'ticked': final List<Object?> ticked,
+    } when songs.containsKey(path)) {
+      return _Review._(songs[path]!, [
+        for (final t in tags)
+          if (t case {'tag': final String tag, 'new': final bool isNew, 'sure': final bool sure})
+            TagSuggestion(tag, isNew: isNew, sure: sure),
+      ], {...ticked.whereType<String>()});
+    }
+    return null;
+  }
 }
 
 class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
@@ -45,6 +72,14 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
   bool _stop = false;
   final List<_Review> _review = [];
 
+  /// Listened to, but iOS couldn't read them; not tried again until the
+  /// screen is opened next time.
+  final Set<String> _unreadable = {};
+
+  /// The list to review, since its songs aren't listened to again.
+  static const _reviewFile = JsonFile('suggestions_to_review.json');
+  void _saveReview() => _reviewFile.write([for (final r in _review) r.toJson()]);
+
   @override
   void initState() {
     super.initState();
@@ -52,8 +87,13 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
       final analyze = await IntelligenceService.canAnalyze();
       final identify = await IntelligenceService.canIdentify();
       final checked = await TagSuggester.checked();
+      final saved = await _reviewFile.read();
       if (!mounted) return;
+      final songs = {for (final s in context.read<LibraryStore>().songs) s.filePath: s};
       setState(() {
+        if (saved is List) {
+          _review.addAll([for (final r in saved) ?_Review.fromJson(r, songs)]);
+        }
         _canAnalyze = analyze;
         _canIdentify = identify;
         _checked = checked;
@@ -72,9 +112,11 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
   /// Song files; Apple Music songs can't be listened to.
   List<Song> _files(LibraryStore library) => library.songs.where((s) => !s.isAppleMusic).toList();
 
+  bool _isDone(Song s) => _checked.contains(s.filePath) || _unreadable.contains(s.filePath);
+
   Future<void> _listenToNext() async {
     final library = context.read<LibraryStore>();
-    final next = _files(library).where((s) => !_checked.contains(s.filePath)).take(_batch);
+    final next = _files(library).where((s) => !_isDone(s)).take(_batch).toList();
     setState(() {
       _running = true;
       _stop = false;
@@ -83,11 +125,15 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
       if (_stop || !mounted) break;
       try {
         final r = await TagSuggester.suggest(song, library.allTags, library: library.songs);
-        if (r.tags.isNotEmpty && mounted) _review.add(_Review(song, r.tags));
+        if (r.tags.isNotEmpty) {
+          _review.add(_Review(song, r.tags));
+          _saveReview();
+        }
       } on PlatformException {
         // Skip files iOS can't decode.
       }
       final checked = await TagSuggester.checked();
+      if (!checked.contains(song.filePath)) _unreadable.add(song.filePath);
       if (mounted) setState(() => _checked = checked);
     }
     if (mounted) setState(() => _running = false);
@@ -96,11 +142,13 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
   void _toggle(_Review item, String tag) {
     HapticFeedback.selectionClick();
     setState(() => item.ticked.contains(tag) ? item.ticked.remove(tag) : item.ticked.add(tag));
+    _saveReview();
   }
 
   Future<void> _acceptAll() async {
     final items = [..._review];
     setState(() => _review.clear());
+    _saveReview();
     for (final item in items) {
       if (!mounted) return;
       if (item.ticked.isEmpty) continue;
@@ -114,7 +162,7 @@ class _BulkSuggestScreenState extends State<BulkSuggestScreen> {
     final c = Organic.of(context);
     final library = context.watch<LibraryStore>();
     final files = _files(library);
-    final done = files.where((s) => _checked.contains(s.filePath)).length;
+    final done = files.where(_isDone).length;
     final left = files.length - done;
     final hasAppleMusic = library.songs.any((s) => s.isAppleMusic);
 
