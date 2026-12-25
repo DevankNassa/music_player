@@ -61,7 +61,12 @@ class _AskForMixState extends State<AskForMix> with WidgetsBindingObserver {
     FocusScope.of(context).unfocus();
     final mix = context.read<MixState>();
     setState(() => _busy = true);
-    final answer = await IntelligenceService.askForMix(request, widget.tags);
+    MixAnswer? answer;
+    try {
+      answer = await IntelligenceService.askForMix(request, widget.tags);
+    } on PlatformException {
+      // Apple's model refused or failed: shown like no answer.
+    }
     if (!mounted) return;
     setState(() {
       _busy = false;

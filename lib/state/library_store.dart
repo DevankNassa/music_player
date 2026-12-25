@@ -3,7 +3,6 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 
 import '../models/song.dart';
 import '../services/library_index.dart';
@@ -22,11 +21,12 @@ import '../services/tag_service.dart';
 /// automatically. Picked folders are restored on launch (see
 /// LibraryService.restoreFolders).
 class LibraryStore extends ChangeNotifier {
-  /// Saves tags to a file; tests pass their own.
-  final Future<void> Function(String filePath, Set<String> tags) _writeFile;
+  /// Changes the tags in a file and returns the ones it then has; tests pass
+  /// their own.
+  final Future<Set<String>> Function(String filePath, TagChange change) _writeFile;
 
-  LibraryStore({Future<void> Function(String filePath, Set<String> tags)? writeFile})
-    : _writeFile = writeFile ?? _writeTags;
+  LibraryStore({Future<Set<String>> Function(String filePath, TagChange change)? writeFile})
+    : _writeFile = writeFile ?? _changeTags;
 
   final List<Song> _songs = [];
   List<Song> _appleMusic = const [];
@@ -215,13 +215,28 @@ class LibraryStore extends ChangeNotifier {
     return failed;
   }
 
-  /// Picks up songs added to or deleted from the folders while the app
-  /// wasn't watching, e.g. synced by Syncthing while in the background, or
-  /// on iOS, where folders can't be watched at all.
+  /// Picks up songs added to, changed in or deleted from the folders while
+  /// the app wasn't watching, e.g. synced by Syncthing while in the
+  /// background, or on iOS, where folders can't be watched at all.
   Future<void> rescanFolders() async {
     final onDisk = <String>{};
-    for (final folder in _watchedFolders) {
-      onDisk.addAll(await LibraryService.listAudioFiles(folder));
+    final found = <String, Song>{};
+    for (final folder in [..._watchedFolders]) {
+      final index = LibraryIndex(folder, builtIn: folder == _builtInFolder);
+      final (:files, :upToDate) = await index.scan();
+      for (final file in files) {
+        onDisk.add(file.path);
+        if (file.song == null) {
+          final (:song, :readable) = await LibraryService.readSong(file.path);
+          if (readable) file.song = song;
+          // One that can't be read right now keeps what's known about it.
+          if (!readable && _knownPaths.contains(file.path)) continue;
+          found[file.path] = song;
+        } else {
+          found[file.path] = file.song!;
+        }
+      }
+      if (!upToDate) await index.save(files);
     }
 
     final before = _songs.length;
@@ -233,9 +248,20 @@ class LibraryStore extends ChangeNotifier {
     });
     var changed = _songs.length != before;
 
-    for (final path in onDisk) {
-      if (!_knownPaths.add(path)) continue;
-      _songs.add(await LibraryService.loadSongFromPath(path));
+    for (final (i, old) in _songs.indexed) {
+      final now = found.remove(old.filePath);
+      // A song being saved shows what it's about to have.
+      if (now == null || _saves.containsKey(old.filePath)) continue;
+      if (now.title == old.title && now.artist == old.artist && setEquals(now.tags, old.tags)) {
+        continue;
+      }
+      _songs[i] = now;
+      changed = true;
+    }
+    for (final MapEntry(key: path, value: song) in found.entries) {
+      // The folder may have been removed during the scan.
+      if (!_watchedFolders.any((f) => p.isWithin(f, path)) || !_knownPaths.add(path)) continue;
+      _songs.add(song);
       changed = true;
     }
     if (changed) notifyListeners();
@@ -260,72 +286,75 @@ class LibraryStore extends ChangeNotifier {
   /// a time per file. Throws [TagWriteException] and puts the old tags back
   /// if the file couldn't be written, so the UI can tell the user instead of
   /// the tag silently not sticking.
+  ///
+  /// Only the difference between [song]'s tags and [tags] is applied: the
+  /// copy the caller had may be a tap behind, and another device may have
+  /// tagged the file since it was read.
   Future<void> setTags(Song song, Set<String> tags) async {
+    final change = TagChange.between(song.tags, tags);
+    final path = song.filePath;
     if (song.isAppleMusic) {
-      await appleMusicTagWriter?.call(song, tags);
-      final i = _appleMusic.indexWhere((s) => s.filePath == song.filePath);
+      final i = _appleMusic.indexWhere((s) => s.filePath == path);
+      final now = change.applyTo(i == -1 ? song.tags : _appleMusic[i].tags);
       if (i != -1) {
-        _appleMusic = List.unmodifiable([..._appleMusic]..[i] = song.copyWith(tags: tags));
+        _appleMusic = List.unmodifiable([..._appleMusic]..[i] = song.copyWith(tags: now));
         notifyListeners();
       }
+      await appleMusicTagWriter?.call(song, now);
       return;
     }
-    final path = song.filePath;
-    final index = _songs.indexWhere((s) => s.filePath == path);
-    _savedTags.putIfAbsent(path, () => index == -1 ? song.tags : _songs[index].tags);
+    final shown = _songs.where((s) => s.filePath == path).firstOrNull?.tags ?? song.tags;
+    final saves = _saves.putIfAbsent(path, () => _FileSaves(shown));
     // Shown straight away; saving rewrites the whole file, which takes a
     // while for a big one.
-    _showTags(path, tags);
-    final previous = _writes[path];
+    _showTags(path, change.applyTo(shown));
+    final previous = saves.last;
     final done = Completer<void>();
-    _writes[path] = done.future;
+    saves.last = done.future;
     try {
       // Two writes to one file at the same time cut the song short.
       await previous;
-      await _writeFile(path, tags);
-      _savedTags[path] = tags;
+      final whole = saves.missed.then(change);
+      try {
+        saves.inFile = await _writeFile(path, whole);
+        saves.missed = const TagChange();
+      } catch (_) {
+        // The next save in line, if there is one, tries again.
+        saves.missed = whole;
+        rethrow;
+      }
     } catch (e) {
-      // Back to what's in the file, unless a later change is on its way.
-      if (_writes[path] == done.future) _showTags(path, _savedTags[path]!);
       throw TagWriteException("Couldn't save tags to this file: $e");
     } finally {
-      if (_writes[path] == done.future) {
-        _writes.remove(path);
-        _savedTags.remove(path);
+      if (saves.last == done.future) {
+        // What's really in the file: the old tags after a failure, and any
+        // that came from another device.
+        _saves.remove(path);
+        _showTags(path, saves.inFile);
       }
       done.complete();
     }
   }
 
-  /// The write running or last in line for each file being saved, and the
-  /// tags known to be in that file.
-  final Map<String, Future<void>> _writes = {};
-  final Map<String, Set<String>> _savedTags = {};
+  final Map<String, _FileSaves> _saves = {};
 
   void _showTags(String path, Set<String> tags) {
     final index = _songs.indexWhere((s) => s.filePath == path);
-    if (index == -1) return;
+    if (index == -1 || setEquals(_songs[index].tags, tags)) return;
     _songs[index] = _songs[index].copyWith(tags: tags);
     notifyListeners();
   }
 
   /// Android blocks path writes to files another app (e.g. Syncthing)
-  /// created, so the tags go into a temp copy that's then written back
-  /// through the picked folder's grant.
-  static Future<void> _writeTags(String filePath, Set<String> tags) async {
-    if (!Platform.isAndroid) return TagService.writeTags(filePath, tags);
-    final temp = File(p.join(
-      (await getTemporaryDirectory()).path,
-      'tagging-${DateTime.now().microsecondsSinceEpoch}${p.extension(filePath)}',
-    ));
-    await File(filePath).copy(temp.path);
-    try {
-      await TagService.writeTags(temp.path, tags);
-      await LibraryService.writeBack(filePath, temp.path);
-    } finally {
-      await temp.delete();
-    }
-  }
+  /// created, so there the tagged copy is written back through the picked
+  /// folder's grant.
+  static Future<Set<String>> _changeTags(String filePath, TagChange change) => Platform.isAndroid
+      ? TagService.changeTags(
+          filePath,
+          change,
+          replace: (tagged, _) => LibraryService.writeBack(filePath, tagged.path),
+        )
+      : TagService.changeTags(filePath, change);
 
   @override
   void dispose() {
@@ -335,6 +364,20 @@ class LibraryStore extends ChangeNotifier {
     _tagDeleted.close();
     super.dispose();
   }
+}
+
+/// The saves running and waiting for one file.
+class _FileSaves {
+  /// The tags known to be in the file.
+  Set<String> inFile;
+
+  /// What failed saves were meant to change.
+  TagChange missed = const TagChange();
+
+  /// Done when the last save in line is.
+  Future<void>? last;
+
+  _FileSaves(this.inFile);
 }
 
 class TagWriteException implements Exception {

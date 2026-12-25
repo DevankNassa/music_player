@@ -101,9 +101,23 @@ private class MusicFolderAccess(private val activity: Activity) {
                 val relative = path.removePrefix("$root/")
                 val docId = if (treeId.endsWith(":")) treeId + relative else "$treeId/$relative"
                 val doc = DocumentsContract.buildDocumentUriUsingTree(tree, docId)
-                // "wt" truncates; plain "w" leaves stale bytes if the file shrank.
-                activity.contentResolver.openOutputStream(doc, "wt")!!.use { out ->
-                    File(source).inputStream().use { it.copyTo(out) }
+                val song = File(path)
+                val tagged = File(source)
+                // Emptying the song and then running out of space would lose it.
+                if (song.parentFile!!.usableSpace + song.length() < tagged.length() + SPARE_BYTES) {
+                    throw java.io.IOException("Not enough free space")
+                }
+                fun copy() {
+                    // "wt" truncates; plain "w" leaves stale bytes if the file shrank.
+                    activity.contentResolver.openOutputStream(doc, "wt")!!.use { out ->
+                        tagged.inputStream().use { it.copyTo(out) }
+                    }
+                }
+                // The song is half written if this fails, so try once more.
+                try {
+                    copy()
+                } catch (e: java.io.IOException) {
+                    copy()
                 }
                 activity.runOnUiThread { result.success(null) }
             } catch (e: Exception) {
@@ -136,5 +150,6 @@ private class MusicFolderAccess(private val activity: Activity) {
 
     companion object {
         private const val REQUEST_PICK = 4711
+        private const val SPARE_BYTES = 1L shl 20
     }
 }

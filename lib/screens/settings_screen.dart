@@ -214,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(
-            'Instant Playlist 1.1',
+            'Instant Playlist 1.2',
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 12, color: c.neutral700),
           ),

@@ -43,6 +43,24 @@ void main() {
     expect(player.hasPrevious, isFalse);
   });
 
+  test('a shuffled queue keeps its order when the Mix changes', () async {
+    final player = QueuePlayer();
+    await player.setQueue([c, a, d, b], startIndex: 1, source: QueueSource.mix, shuffled: true);
+    await pumpEventQueue();
+
+    // The same songs, in library order.
+    await player.updateMixQueue([a, b, c, d]);
+    await pumpEventQueue();
+    expect(titlesOf(player), ['c', 'a', 'd', 'b']);
+
+    // One leaves and one joins, after the playing song.
+    await player.updateMixQueue([a, b, c, e]);
+    await pumpEventQueue();
+    expect(titlesOf(player)..remove('e'), ['c', 'a', 'b']);
+    expect(titlesOf(player).indexOf('e'), greaterThan(1));
+    expect(player.currentSong?.title, 'a');
+  });
+
   test('no matches leaves just the playing song', () async {
     final player = await playing([a, b, c], 2, QueueSource.mix);
 

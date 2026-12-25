@@ -1,14 +1,13 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/material.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+
+import '../services/json_file.dart';
 
 /// Whether the app follows the system's light/dark setting or is pinned to
 /// one. Kept in a JSON file in the app support directory, like the Tag pad
 /// settings.
 class ThemeSettings extends ChangeNotifier {
+  static const _file = JsonFile('theme.json');
+
   ThemeMode _mode = ThemeMode.system;
   bool _discFromArt = true;
   bool _strongContrast = false;
@@ -44,34 +43,18 @@ class ThemeSettings extends ChangeNotifier {
     _save();
   }
 
-  static Future<File> _file() async =>
-      File(p.join((await getApplicationSupportDirectory()).path, 'theme.json'));
-
   Future<void> load() async {
-    try {
-      final file = await _file();
-      if (!file.existsSync()) return;
-      final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      _mode = ThemeMode.values.asNameMap()[json['mode']] ?? ThemeMode.system;
-      _discFromArt = json['discFromArt'] as bool? ?? true;
-      _strongContrast = json['strongContrast'] as bool? ?? false;
-      notifyListeners();
-    } catch (_) {
-      // A corrupt file just means following the system.
-    }
+    final json = await _file.read();
+    if (json is! Map) return;
+    _mode = ThemeMode.values.asNameMap()[json['mode']] ?? ThemeMode.system;
+    _discFromArt = json['discFromArt'] != false;
+    _strongContrast = json['strongContrast'] == true;
+    notifyListeners();
   }
 
-  Future<void> _save() async {
-    try {
-      final file = await _file();
-      await file.parent.create(recursive: true);
-      await file.writeAsString(
-        jsonEncode({
-          'mode': _mode.name,
-          'discFromArt': _discFromArt,
-          'strongContrast': _strongContrast,
-        }),
-      );
-    } catch (_) {}
-  }
+  void _save() => _file.write({
+    'mode': _mode.name,
+    'discFromArt': _discFromArt,
+    'strongContrast': _strongContrast,
+  });
 }

@@ -9,6 +9,9 @@ void main() {
 
   /// Saves waiting to finish, in the order they started.
   late List<({Set<String> tags, Completer<void> done})> saves;
+
+  /// The tags in the file.
+  late Set<String> onDisk;
   late LibraryStore library;
 
   Set<String> shown() => library.songs.single.tags;
@@ -16,11 +19,14 @@ void main() {
 
   setUp(() {
     saves = [];
+    onDisk = {'old'};
     library = LibraryStore(
-      writeFile: (_, tags) {
+      writeFile: (_, change) async {
         final done = Completer<void>();
+        final tags = change.applyTo(onDisk);
         saves.add((tags: tags, done: done));
-        return done.future;
+        await done.future;
+        return onDisk = tags;
       },
     )..addSongs([Song(filePath: path, title: 'a', tags: {'old'})]);
   });
@@ -77,5 +83,43 @@ void main() {
     saves[1].done.completeError('disk full');
     await failed;
     expect(shown(), {'old', 'chill'});
+  });
+
+  test('tags another device put in the file are kept, and show up', () async {
+    onDisk = {'old', 'from laptop'};
+    final save = tap('chill');
+    await pumpEventQueue();
+    saves[0].done.complete();
+    await save;
+    expect(onDisk, {'old', 'from laptop', 'chill'});
+    expect(shown(), onDisk);
+  });
+
+  test('quick taps made from the same old copy of a song are both kept', () async {
+    final before = library.songs.single;
+    final first = library.setTags(before, {...before.tags, 'chill'});
+    final second = library.setTags(before, {...before.tags, 'rain'});
+    await pumpEventQueue();
+    saves[0].done.complete();
+    await first;
+    await pumpEventQueue();
+    saves[1].done.complete();
+    await second;
+    expect(onDisk, {'old', 'chill', 'rain'});
+    expect(shown(), onDisk);
+  });
+
+  test('adding a tag and taking it off again while saving ends without it', () async {
+    final first = tap('chill');
+    final now = library.songs.single;
+    final second = library.setTags(now, {...now.tags}..remove('chill'));
+    await pumpEventQueue();
+    saves[0].done.complete();
+    await first;
+    await pumpEventQueue();
+    saves[1].done.complete();
+    await second;
+    expect(onDisk, {'old'});
+    expect(shown(), {'old'});
   });
 }

@@ -54,14 +54,12 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
   final Color neutral500;
   final Color neutral600;
   final Color neutral700;
-  final Color neutral800;
   final Color neutral900;
 
   final Color accent100;
   final Color accent200;
   final Color accent300;
   final Color accent400;
-  final Color accent500;
   final Color accent600;
   final Color accent700;
   final Color accent800;
@@ -106,13 +104,11 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     required this.neutral500,
     required this.neutral600,
     required this.neutral700,
-    required this.neutral800,
     required this.neutral900,
     required this.accent100,
     required this.accent200,
     required this.accent300,
     required this.accent400,
-    required this.accent500,
     required this.accent600,
     required this.accent700,
     required this.accent800,
@@ -147,13 +143,11 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     neutral500: Color(0xFFA19786),
     neutral600: Color(0xFF82796A),
     neutral700: Color(0xFF645C50),
-    neutral800: Color(0xFF474238),
     neutral900: Color(0xFF2E2B25),
     accent100: Color(0xFFFFF2EB),
     accent200: Color(0xFFFFE1D0),
     accent300: Color(0xFFFFC6A5),
     accent400: Color(0xFFF6A06B),
-    accent500: Color(0xFFD67F48),
     accent600: Color(0xFFB2622D),
     accent700: Color(0xFF8C491A),
     accent800: Color(0xFF643312),
@@ -187,13 +181,11 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     neutral500: Color(0xFF8A7F70),
     neutral600: Color(0xFF9C9181),
     neutral700: Color(0xFFB8AD9C),
-    neutral800: Color(0xFFD5CBBB),
     neutral900: Color(0xFFEDE4D6),
     accent100: Color(0xFF24170F),
     accent200: Color(0xFF472B1B),
     accent300: Color(0xFF6B3D22),
     accent400: Color(0xFFA85F30),
-    accent500: Color(0xFFDD8750),
     accent600: Color(0xFFE89962),
     accent700: Color(0xFFF6A977),
     accent800: Color(0xFFFFD2B5),
@@ -248,9 +240,7 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     Color? neutral500,
     Color? neutral600,
     Color? neutral700,
-    Color? neutral800,
     Color? accent400,
-    Color? accent500,
     Color? accent600,
     Color? accent700,
     Color? accent800,
@@ -272,13 +262,11 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
     neutral500: neutral500 ?? this.neutral500,
     neutral600: neutral600 ?? this.neutral600,
     neutral700: neutral700 ?? this.neutral700,
-    neutral800: neutral800 ?? this.neutral800,
     neutral900: neutral900,
     accent100: accent100,
     accent200: accent200,
     accent300: accent300,
     accent400: accent400 ?? this.accent400,
-    accent500: accent500 ?? this.accent500,
     accent600: accent600 ?? this.accent600,
     accent700: accent700 ?? this.accent700,
     accent800: accent800 ?? this.accent800,
@@ -312,7 +300,6 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
         neutral500: const Color(0xFF9C9181),
         neutral600: const Color(0xFFB8AD9C),
         neutral700: const Color(0xFFD5CBBB),
-        neutral800: const Color(0xFFE6DCCC),
         accent700: const Color(0xFFFFD2B5),
         strong: true,
       );
@@ -325,9 +312,7 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
       neutral500: const Color(0xFF5E564B),
       neutral600: const Color(0xFF574F44),
       neutral700: const Color(0xFF474238),
-      neutral800: const Color(0xFF34302A),
       accent400: const Color(0xFFB2622D),
-      accent500: const Color(0xFF8C491A),
       accent600: const Color(0xFF7A3E15),
       accent700: const Color(0xFF643312),
       accent800: const Color(0xFF4A250C),
@@ -361,13 +346,11 @@ class OrganicColors extends ThemeExtension<OrganicColors> {
       neutral500: l((c) => c.neutral500),
       neutral600: l((c) => c.neutral600),
       neutral700: l((c) => c.neutral700),
-      neutral800: l((c) => c.neutral800),
       neutral900: l((c) => c.neutral900),
       accent100: l((c) => c.accent100),
       accent200: l((c) => c.accent200),
       accent300: l((c) => c.accent300),
       accent400: l((c) => c.accent400),
-      accent500: l((c) => c.accent500),
       accent600: l((c) => c.accent600),
       accent700: l((c) => c.accent700),
       accent800: l((c) => c.accent800),

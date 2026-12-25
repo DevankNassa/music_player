@@ -55,18 +55,19 @@ Future<void> main() async {
     );
   }
   final libraryStore = LibraryStore();
+  final loading = <Future<void>>[];
   // iOS has no shared music folder: load the app's own Documents folder
   // (visible in the Files app).
   if (Platform.isIOS) {
     final documents = await getApplicationDocumentsDirectory();
-    unawaited(libraryStore.addFolder(documents.path, builtIn: true));
+    loading.add(libraryStore.addFolder(documents.path, builtIn: true));
   }
   // Folders picked in earlier sessions, e.g. a Syncthing folder.
   for (final folder in await LibraryService.restoreFolders()) {
-    unawaited(libraryStore.addFolder(folder));
+    loading.add(libraryStore.addFolder(folder));
   }
   final appleMusic = AppleMusicStore(libraryStore);
-  unawaited(appleMusic.load());
+  loading.add(appleMusic.load());
   AppLifecycleListener(
     onResume: () {
       libraryStore.rescanFolders();
@@ -88,6 +89,7 @@ Future<void> main() async {
       player: queuePlayer,
       mix: mixState,
       savedMixes: savedMixes,
+      libraryLoaded: Future.wait(loading),
     ).start(),
   );
   runApp(

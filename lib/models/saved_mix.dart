@@ -18,9 +18,6 @@ class SavedMix {
     for (final f in faders) FilterSwitch(tag: f.tag, position: f.position),
   ];
 
-  List<String> tagsAt(SwitchPosition position) =>
-      [for (final f in faders) if (f.position == position) f.tag];
-
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,

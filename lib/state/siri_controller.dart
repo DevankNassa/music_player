@@ -19,19 +19,37 @@ class SiriController implements SiriHandler {
   final SavedMixes savedMixes;
   Timer? _pending;
 
+  /// Done when the songs are in: Siri can start the app and ask before then.
+  final Future<void> _loaded;
+  bool _isLoaded = false;
+
+  /// How long Siri is kept waiting for a big library. Afterwards it gets
+  /// what's there so far.
+  static const _longestWait = Duration(seconds: 10);
+
   SiriController({
     required this.library,
     required this.player,
     required this.mix,
     required this.savedMixes,
-  });
+    Future<void>? libraryLoaded,
+  }) : _loaded = (libraryLoaded ?? Future<void>.value()).catchError((Object _) {});
 
   Future<void> start() async {
     library.addListener(_vocabularyChanged);
     savedMixes.addListener(_vocabularyChanged);
-    _sendVocabulary();
+    unawaited(
+      _loaded.then((_) {
+        _isLoaded = true;
+        _vocabularyChanged();
+      }),
+    );
     await SiriService.listen(this);
   }
+
+  Future<void> _waitForSongs() => _loaded.timeout(_longestWait, onTimeout: () {});
+
+  static const _stillLoading = 'Your music is still loading. Try again in a moment.';
 
   @override
   Future<String> playMix({
@@ -43,19 +61,23 @@ class SiriController implements SiriHandler {
     final saved = mixId == null ? null : savedMixes.byId(mixId);
     final faders = saved?.faders ?? MixState.fadersFrom(only: only, any: any, never: never);
     if (faders.isEmpty) return 'Which tags should the mix use?';
+    await _waitForSongs();
     saved != null ? mix.applyMix(saved) : mix.apply(faders);
     final matches = applyFilters(library.songs, [
       for (final f in faders) FilterSwitch(tag: f.tag, position: f.position),
     ]);
+    if (matches.isEmpty && !_isLoaded) return _stillLoading;
     if (matches.isEmpty) return 'No songs match ${saved?.name ?? describeFaders(faders)} yet.';
-    await player.setQueue([...matches]..shuffle(), source: QueueSource.mix);
+    await player.setQueue([...matches]..shuffle(), source: QueueSource.mix, shuffled: true);
     final count = matches.length == 1 ? '1 song' : '${matches.length} songs';
     return 'Playing ${saved?.name ?? describeFaders(faders)}: $count.';
   }
 
   @override
   Future<String> shuffleLibrary() async {
+    await _waitForSongs();
     final songs = library.songs;
+    if (songs.isEmpty && !_isLoaded) return _stillLoading;
     if (songs.isEmpty) return 'Your library is empty. Add music in Instant Playlist first.';
     await player.setQueue([...songs]..shuffle());
     return 'Shuffling ${songs.length} songs.';
@@ -78,6 +100,9 @@ class SiriController implements SiriHandler {
   }
 
   void _vocabularyChanged() {
+    // Until then most tags are missing, and Siri still knows the ones from
+    // last time.
+    if (!_isLoaded) return;
     _pending?.cancel();
     _pending = Timer(const Duration(seconds: 2), _sendVocabulary);
   }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:just_audio/just_audio.dart';
 
 import '../models/song.dart';
@@ -31,6 +32,15 @@ enum QueueSource { library, mix }
 class QueuePlayer extends ChangeNotifier {
   final AudioPlayer _player = AudioPlayer(maxSkipsOnError: 3);
   QueueSource? _source;
+
+  /// The queue was shuffled before it was handed over (a saved mix), so it
+  /// keeps its order when the Mix changes.
+  bool _shuffled = false;
+  final _random = math.Random();
+
+  /// Fires with a song that couldn't be played and was skipped.
+  Stream<Song> get skipped => _skipped.stream;
+  final _skipped = StreamController<Song>.broadcast();
 
   /// Playlist edits are applied one at a time, in order.
   Future<void> _edits = Future.value();
@@ -244,9 +254,11 @@ class QueuePlayer extends ChangeNotifier {
     List<Song> queue, {
     int startIndex = 0,
     QueueSource source = QueueSource.library,
+    bool shuffled = false,
   }) async {
     if (queue.isEmpty) return;
     _source = source;
+    _shuffled = shuffled;
     final (wasShuffle, wasLoop) = (shuffle, loopMode);
     if (queue.any((s) => s.isAppleMusic)) {
       _mixed = true;
@@ -285,9 +297,14 @@ class QueuePlayer extends ChangeNotifier {
   /// song is still in [matches], the queue becomes [matches] around it; if
   /// not, it finishes and [matches] plays from the top. Either way the
   /// playing song isn't interrupted.
-  Future<void> updateMixQueue(List<Song> matches) => _edit(() async {
+  ///
+  /// A shuffled queue isn't put back in list order: the songs that still
+  /// match stay where they are and new ones land somewhere after the playing
+  /// song.
+  Future<void> updateMixQueue(List<Song> results) => _edit(() async {
     final current = currentSong;
     if (_source != QueueSource.mix || current == null) return;
+    final matches = _shuffled ? _inQueueOrder(results, current) : results;
     if (_mixed || matches.any((s) => s.isAppleMusic)) return _updateMixedQueue(current, matches);
     final index = _player.currentIndex;
     if (index == null) return;
@@ -314,6 +331,20 @@ class QueuePlayer extends ChangeNotifier {
     if (before.isNotEmpty) await _player.insertAudioSources(0, before.map(_sourceFor).toList());
     if (after.isNotEmpty) await _player.addAudioSources(after.map(_sourceFor).toList());
   });
+
+  List<Song> _inQueueOrder(List<Song> matches, Song current) {
+    final added = {for (final s in matches) s.filePath: s};
+    final songs = [
+      for (final s in queue)
+        // The playing song stays even if it no longer matches.
+        if (added.remove(s.filePath) != null || s.filePath == current.filePath) s,
+    ];
+    final after = songs.indexWhere((s) => s.filePath == current.filePath) + 1;
+    for (final song in added.values.toList()..shuffle(_random)) {
+      songs.insert(after + _random.nextInt(songs.length - after + 1), song);
+    }
+    return songs;
+  }
 
   Future<void> togglePlayPause() async {
     if (currentSong == null) return;
@@ -459,7 +490,15 @@ class QueuePlayer extends ChangeNotifier {
       _setPosition(Duration.zero);
       await _player.pause();
       _amEvents ??= AppleMusicService.events.listen(_onAppleMusicEvent);
-      await AppleMusicService.play([for (final s in run) s.appleMusicId!]);
+      try {
+        await AppleMusicService.play([for (final s in run) s.appleMusicId!]);
+      } on PlatformException {
+        // Offline, or no subscription. Carry on with the next files rather
+        // than stopping without a word.
+        _skipped.add(run.first);
+        if (end < _items.length) return _playFrom(end);
+        _runEnded = true;
+      }
     } else {
       if (wasAppleMusic) await AppleMusicService.stop();
       await _player.setAudioSources([for (final s in run) _sourceFor(s)]);
@@ -581,6 +620,7 @@ class QueuePlayer extends ChangeNotifier {
   @override
   void dispose() {
     _amEvents?.cancel();
+    _skipped.close();
     _position.dispose();
     _progress.dispose();
     _player.dispose();

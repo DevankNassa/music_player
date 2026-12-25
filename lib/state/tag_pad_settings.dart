@@ -1,9 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
+
+import '../services/json_file.dart';
 
 enum TagSort { alphabetical, mostUsed }
 
@@ -12,6 +9,7 @@ enum TagSort { alphabetical, mostUsed }
 /// support directory, like the desktop folder list.
 class TagPadSettings extends ChangeNotifier {
   static const maxPinned = 12;
+  static const _file = JsonFile('tag_pad.json');
 
   final List<String> _pinned = [];
   TagSort _sort = TagSort.alphabetical;
@@ -65,29 +63,16 @@ class TagPadSettings extends ChangeNotifier {
     _save();
   }
 
-  static Future<File> _file() async =>
-      File(p.join((await getApplicationSupportDirectory()).path, 'tag_pad.json'));
-
   Future<void> load() async {
-    try {
-      final file = await _file();
-      if (!file.existsSync()) return;
-      final json = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
-      _pinned
-        ..clear()
-        ..addAll(List<String>.from(json['pinned'] as List? ?? []).take(maxPinned));
-      _sort = json['sort'] == 'mostUsed' ? TagSort.mostUsed : TagSort.alphabetical;
-      notifyListeners();
-    } catch (_) {
-      // A corrupt file just means starting from the defaults.
-    }
+    final json = await _file.read();
+    if (json is! Map) return;
+    final pinned = json['pinned'];
+    _pinned
+      ..clear()
+      ..addAll([if (pinned is List) ...pinned.whereType<String>().take(maxPinned)]);
+    _sort = json['sort'] == 'mostUsed' ? TagSort.mostUsed : TagSort.alphabetical;
+    notifyListeners();
   }
 
-  Future<void> _save() async {
-    try {
-      final file = await _file();
-      await file.parent.create(recursive: true);
-      await file.writeAsString(jsonEncode({'pinned': _pinned, 'sort': _sort.name}));
-    } catch (_) {}
-  }
+  void _save() => _file.write({'pinned': _pinned, 'sort': _sort.name});
 }

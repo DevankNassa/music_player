@@ -23,7 +23,7 @@ Future<int> playSavedMix(BuildContext context, SavedMix mix) async {
   context.read<MixState>().applyMix(mix);
   final matches = applyFilters(library.songs, mix.toSwitches());
   if (matches.isNotEmpty) {
-    await player.setQueue([...matches]..shuffle(), source: QueueSource.mix);
+    await player.setQueue([...matches]..shuffle(), source: QueueSource.mix, shuffled: true);
   }
   return matches.length;
 }

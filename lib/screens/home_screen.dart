@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../layout/screen_layout.dart';
+import '../models/song.dart';
 import '../state/queue_player.dart';
 import '../theme/organic.dart';
 import '../widgets/accessibility.dart';
@@ -66,11 +69,24 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   /// when turning the device moves it to a different spot in the layout.
   final _keys = List.generate(_tabs.length, (_) => GlobalKey());
 
+  late final StreamSubscription<Song> _skipped;
+
   @override
   void initState() {
     super.initState();
     _sheet.addListener(() => setState(() {}));
     HardwareKeyboard.instance.addHandler(_onKey);
+    _skipped = context.read<QueuePlayer>().skipped.listen((song) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'Couldn’t play “${song.title}” from Apple Music. '
+            'Check your connection and subscription.',
+          ),
+        ),
+      );
+    });
   }
 
   /// App-wide keys: Space plays or pauses when no control has keyboard
@@ -157,6 +173,7 @@ class _HomeScreenState extends State<HomeScreen> with TickerProviderStateMixin {
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _skipped.cancel();
     _arrive.dispose();
     _sheet.dispose();
     super.dispose();

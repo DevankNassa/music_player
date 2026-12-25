@@ -98,20 +98,16 @@ class LibraryIndex {
     final known = _read(key, index);
     final files = <ScannedFile>[];
     var reused = 0;
-    final dir = Directory(folder);
-    if (dir.existsSync()) {
-      for (final entity in dir.listSync(recursive: true, followLinks: false)) {
-        if (entity is! File || !isAudioFile(entity.path)) continue;
-        final stat = entity.statSync();
-        final stamp = [
-          stat.size,
-          stat.modified.microsecondsSinceEpoch,
-          stat.changed.microsecondsSinceEpoch,
-        ];
-        final song = _songFrom(entity.path, stamp, known[p.relative(entity.path, from: folder)]);
-        if (song != null) reused++;
-        files.add(ScannedFile(entity.path, stamp, song));
-      }
+    for (final file in audioFilesIn(Directory(folder))) {
+      final stat = file.statSync();
+      final stamp = [
+        stat.size,
+        stat.modified.microsecondsSinceEpoch,
+        stat.changed.microsecondsSinceEpoch,
+      ];
+      final song = _songFrom(file.path, stamp, known[p.relative(file.path, from: folder)]);
+      if (song != null) reused++;
+      files.add(ScannedFile(file.path, stamp, song));
     }
     return (files: files, upToDate: reused == files.length && reused == known.length);
   }

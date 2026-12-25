@@ -14,8 +14,6 @@ import 'organic.dart';
 /// the two soft highlights of light catching vinyl. Also used off-screen to
 /// render the notification artwork.
 class DiscPainter extends CustomPainter {
-  /// 0..1, or null for no ring.
-  final double? progress;
   final double ringWidth;
   final Color? ringColor;
   final Color? ringTrackColor;
@@ -28,12 +26,11 @@ class DiscPainter extends CustomPainter {
   final Color? grooveColor;
   final Color? shineColor;
 
-  /// Repaints (without rebuilding) when this changes; [progressOf] then
-  /// reads the ring's fill from it. Used for the live progress rings.
+  /// Repaints (without rebuilding) when this changes; the
+  /// ring's fill, 0..1, is read from it. Null for no ring.
   final ValueListenable<double>? progressListenable;
 
   DiscPainter({
-    this.progress,
     this.progressListenable,
     this.ringWidth = 0,
     this.ringColor,
@@ -52,7 +49,7 @@ class DiscPainter extends CustomPainter {
     final fill = Paint()..isAntiAlias = true;
 
     var discRadius = outer;
-    final p = progressListenable?.value ?? progress;
+    final p = progressListenable?.value;
     if (p != null && ringWidth > 0) {
       canvas.drawCircle(center, outer, fill..color = ringTrackColor!);
       canvas.drawArc(
@@ -100,7 +97,6 @@ class DiscPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(DiscPainter old) =>
-      old.progress != progress ||
       old.progressListenable != progressListenable ||
       old.ringColor != ringColor ||
       old.ringTrackColor != ringTrackColor ||

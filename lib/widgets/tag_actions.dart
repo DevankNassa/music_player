@@ -8,12 +8,15 @@ import '../state/library_store.dart';
 /// Tag editing shared by the Quick Tag and Player tabs.
 
 /// Saves [tags] to [song]'s file, showing a snackbar if the write fails.
-Future<void> saveTags(BuildContext context, Song song, Set<String> tags) async {
+/// Returns whether it worked.
+Future<bool> saveTags(BuildContext context, Song song, Set<String> tags) async {
   final messenger = ScaffoldMessenger.of(context);
   try {
     await context.read<LibraryStore>().setTags(song, tags);
+    return true;
   } on TagWriteException catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    return false;
   }
 }
 
@@ -40,8 +43,8 @@ Future<void> removeTagWithUndo(BuildContext context, Song song, String tag) asyn
   final messenger = ScaffoldMessenger.of(context);
   final libraryStore = context.read<LibraryStore>();
   HapticFeedback.lightImpact();
-  await saveTags(context, song, {...song.tags}..remove(tag));
-  if (!song.tags.contains(tag)) return;
+  final saved = await saveTags(context, song, {...song.tags}..remove(tag));
+  if (!saved || !song.tags.contains(tag)) return;
   messenger
     ..hideCurrentSnackBar()
     ..showSnackBar(

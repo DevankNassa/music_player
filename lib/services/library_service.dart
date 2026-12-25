@@ -1,19 +1,39 @@
-import 'dart:convert';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:audiotags/audiotags.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/song.dart';
+import 'json_file.dart';
 import 'tag_service.dart';
 
 const audioExtensions = {'.mp3', '.flac', '.wav', '.m4a', '.aac', '.ogg', '.opus'};
 
-bool isAudioFile(String filePath) => audioExtensions.contains(p.extension(filePath).toLowerCase());
+bool isAudioFile(String filePath) =>
+    audioExtensions.contains(p.extension(filePath).toLowerCase()) &&
+    !p.basename(filePath).startsWith(TagService.tempPrefix);
+
+/// The audio files anywhere under [dir]. A subfolder that can't be opened is
+/// left out, instead of keeping the whole folder from loading.
+Iterable<File> audioFilesIn(Directory dir) sync* {
+  final List<FileSystemEntity> entries;
+  try {
+    entries = dir.listSync(followLinks: false);
+  } on FileSystemException {
+    return;
+  }
+  for (final entry in entries) {
+    if (entry is Directory) {
+      yield* audioFilesIn(entry);
+    } else if (entry is File && isAudioFile(entry.path)) {
+      yield entry;
+    }
+  }
+}
 
 class LibraryService {
   /// Individually SAF-picked files get their own access grant automatically,
@@ -77,8 +97,7 @@ class LibraryService {
     if (_isMobile) return _folders.invokeMethod('forgetFolder', {'path': folder});
     if (!_isDesktop) return;
     final folders = await _readDesktopFolders();
-    if (!folders.remove(folder)) return;
-    await (await _desktopFoldersFile()).writeAsString(jsonEncode(folders));
+    if (folders.remove(folder)) await _desktopFolders.write(folders);
   }
 
   /// Android only: replaces the song file at [path] with the contents of
@@ -91,39 +110,22 @@ class LibraryService {
 
   /// Desktop has no bookmark mechanism to lean on; picked folder paths are
   /// just kept in a JSON list in the app support directory.
-  static Future<File> _desktopFoldersFile() async =>
-      File(p.join((await getApplicationSupportDirectory()).path, 'music_folders.json'));
+  static const _desktopFolders = JsonFile('music_folders.json');
 
-  static Future<List<String>> _readDesktopFolders() async {
-    try {
-      final file = await _desktopFoldersFile();
-      if (!file.existsSync()) return [];
-      return List<String>.from(jsonDecode(await file.readAsString()) as List);
-    } catch (_) {
-      return [];
-    }
-  }
+  static Future<List<String>> _readDesktopFolders() async => switch (await _desktopFolders.read()) {
+    final List<Object?> folders => [...folders.whereType<String>()],
+    _ => [],
+  };
 
   static Future<void> _rememberDesktopFolder(String folder) async {
     final folders = await _readDesktopFolders();
-    if (folders.contains(folder)) return;
-    final file = await _desktopFoldersFile();
-    await file.parent.create(recursive: true);
-    await file.writeAsString(jsonEncode([...folders, folder]));
+    if (!folders.contains(folder)) await _desktopFolders.write([...folders, folder]);
   }
 
   /// Paths of the audio files anywhere under [folderPath], without reading
   /// their metadata.
-  static Future<List<String>> listAudioFiles(String folderPath) async {
-    final dir = Directory(folderPath);
-    if (!dir.existsSync()) return [];
-
-    final paths = <String>[];
-    await for (final entity in dir.list(recursive: true, followLinks: false)) {
-      if (entity is File && isAudioFile(entity.path)) paths.add(entity.path);
-    }
-    return paths;
-  }
+  static Future<List<String>> listAudioFiles(String folderPath) =>
+      Isolate.run(() => [for (final file in audioFilesIn(Directory(folderPath))) file.path]);
 
   static Future<Song> loadSongFromPath(String filePath) async => (await readSong(filePath)).song;
 
