@@ -125,19 +125,26 @@ class LibraryService {
     return paths;
   }
 
-  static Future<Song> loadSongFromPath(String filePath) async {
+  static Future<Song> loadSongFromPath(String filePath) async => (await readSong(filePath)).song;
+
+  /// [loadSongFromPath], and whether the file's metadata could be read.
+  static Future<({Song song, bool readable})> readSong(String filePath) async {
     // A file with unreadable metadata is still playable, so add it under
     // its file name rather than failing the whole add.
     Tag? tag;
+    var readable = true;
     try {
       tag = await TagService.readRawTag(filePath);
-    } catch (_) {}
+    } catch (_) {
+      readable = false;
+    }
     final fileName = p.basenameWithoutExtension(filePath);
-    return Song(
+    final song = Song(
       filePath: filePath,
       title: (tag?.title?.trim().isNotEmpty ?? false) ? tag!.title! : fileName,
       artist: tag?.trackArtist,
       tags: TagService.extractTags(tag),
     );
+    return (song: song, readable: readable);
   }
 }
