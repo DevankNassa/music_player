@@ -21,6 +21,12 @@ import '../services/tag_service.dart';
 /// automatically. Picked folders are restored on launch (see
 /// LibraryService.restoreFolders).
 class LibraryStore extends ChangeNotifier {
+  /// Saves tags to a file; tests pass their own.
+  final Future<void> Function(String filePath, Set<String> tags) _writeFile;
+
+  LibraryStore({Future<void> Function(String filePath, Set<String> tags)? writeFile})
+    : _writeFile = writeFile ?? _writeTags;
+
   final List<Song> _songs = [];
   List<Song> _appleMusic = const [];
 
@@ -185,8 +191,10 @@ class LibraryStore extends ChangeNotifier {
     _watchSubscriptions[folderPath] = sub;
   }
 
-  /// Throws [TagWriteException] if the file couldn't be written, so the UI
-  /// can tell the user instead of the tag silently not sticking.
+  /// Shows [tags] on [song] at once and saves them to its file, one save at
+  /// a time per file. Throws [TagWriteException] and puts the old tags back
+  /// if the file couldn't be written, so the UI can tell the user instead of
+  /// the tag silently not sticking.
   Future<void> setTags(Song song, Set<String> tags) async {
     if (song.isAppleMusic) {
       await appleMusicTagWriter?.call(song, tags);
@@ -197,16 +205,43 @@ class LibraryStore extends ChangeNotifier {
       }
       return;
     }
+    final path = song.filePath;
+    final index = _songs.indexWhere((s) => s.filePath == path);
+    _savedTags.putIfAbsent(path, () => index == -1 ? song.tags : _songs[index].tags);
+    // Shown straight away; saving rewrites the whole file, which takes a
+    // while for a big one.
+    _showTags(path, tags);
+    final previous = _writes[path];
+    final done = Completer<void>();
+    _writes[path] = done.future;
     try {
-      await _writeTags(song.filePath, tags);
+      // Two writes to one file at the same time cut the song short.
+      await previous;
+      await _writeFile(path, tags);
+      _savedTags[path] = tags;
     } catch (e) {
+      // Back to what's in the file, unless a later change is on its way.
+      if (_writes[path] == done.future) _showTags(path, _savedTags[path]!);
       throw TagWriteException("Couldn't save tags to this file: $e");
+    } finally {
+      if (_writes[path] == done.future) {
+        _writes.remove(path);
+        _savedTags.remove(path);
+      }
+      done.complete();
     }
-    final index = _songs.indexWhere((s) => s.filePath == song.filePath);
-    if (index != -1) {
-      _songs[index] = song.copyWith(tags: tags);
-      notifyListeners();
-    }
+  }
+
+  /// The write running or last in line for each file being saved, and the
+  /// tags known to be in that file.
+  final Map<String, Future<void>> _writes = {};
+  final Map<String, Set<String>> _savedTags = {};
+
+  void _showTags(String path, Set<String> tags) {
+    final index = _songs.indexWhere((s) => s.filePath == path);
+    if (index == -1) return;
+    _songs[index] = _songs[index].copyWith(tags: tags);
+    notifyListeners();
   }
 
   /// Android blocks path writes to files another app (e.g. Syncthing)
