@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:just_audio/just_audio.dart';
@@ -23,6 +24,10 @@ enum QueueSource { library, mix }
 /// run of files goes to just_audio and each run of Apple Music songs to
 /// MusicKit's player (AppleMusicService), and when a run ends the next one
 /// starts. Within a run the native player still advances by itself.
+///
+/// A long queue of files ("long") is handed over a stretch at a time, topped
+/// up as it plays: the native players prepare every song they're given, so
+/// thousands at once made each tap and skip slow.
 class QueuePlayer extends ChangeNotifier {
   final AudioPlayer _player = AudioPlayer(maxSkipsOnError: 3);
   QueueSource? _source;
@@ -46,6 +51,30 @@ class QueuePlayer extends ChangeNotifier {
   bool _runEnded = false;
   StreamSubscription<AppleMusicPlayback>? _amEvents;
 
+  // Long queues only.
+  /// Queues of files with more songs than this are long.
+  static const _longOver = 500;
+
+  /// How many songs before and after the playing one the player is given,
+  /// and how few may be left ahead of it before it gets more.
+  static const _behind = 20;
+  static const _ahead = 100;
+  static const _topUpBelow = 50;
+
+  /// While true, [_items] holds the queue in list order, [_order] the places
+  /// in it in play order, and the player plays its stretch straight through:
+  /// shuffle and repeating the queue are done here.
+  bool _long = false;
+  List<int> _order = const [];
+  bool _longShuffle = false;
+  LoopMode _longLoop = LoopMode.off;
+
+  /// The player's song [_anchorIndex] is at [_anchorPlace] in play order.
+  /// Its songs before [_validFrom] are left over from before a change.
+  int _anchorIndex = 0;
+  int _anchorPlace = 0;
+  int _validFrom = 0;
+
   /// The playing position, on its own channel. Position ticks arrive
   /// several times a second, so they don't go through [notifyListeners]:
   /// only the seek bar, progress rings and time labels listen to this, and
@@ -64,6 +93,7 @@ class QueuePlayer extends ChangeNotifier {
     _player.currentIndexStream.listen((index) {
       if (_mixed && !_runIsAppleMusic && index != null) _onRunMoved(index);
       if (!_onAppleMusic) _setPosition(_player.position);
+      if (_isLong && _songsAhead < _topUpBelow) unawaited(_edit(_topUp));
       notifyListeners();
     });
     _player.sequenceStream.listen((_) => notifyListeners());
@@ -99,7 +129,7 @@ class QueuePlayer extends ChangeNotifier {
   }
 
   /// The songs queued, in play order.
-  List<Song> get queue => _mixed ? _items : [for (final s in _sequence) s.tag as Song];
+  List<Song> get queue => _mixed || _long ? _items : [for (final s in _sequence) s.tag as Song];
 
   QueueSource? get source => _source;
 
@@ -117,18 +147,31 @@ class QueuePlayer extends ChangeNotifier {
     return _player.playing && _player.processingState != ProcessingState.completed;
   }
 
-  bool get hasNext => _mixed ? _mixedIndex + 1 < _items.length : _player.hasNext;
-  bool get hasPrevious => _mixed ? _mixedIndex > 0 : _player.hasPrevious;
+  bool get hasNext {
+    if (_isLong) return _longLoop != LoopMode.off || _place + 1 < _items.length;
+    return _mixed ? _mixedIndex + 1 < _items.length : _player.hasNext;
+  }
+
+  bool get hasPrevious {
+    if (_isLong) return _longLoop != LoopMode.off || _place > 0;
+    return _mixed ? _mixedIndex > 0 : _player.hasPrevious;
+  }
+
   Duration get position => _onAppleMusic ? (_am?.position ?? Duration.zero) : _player.position;
   Duration get duration =>
       _onAppleMusic ? (_am?.duration ?? Duration.zero) : _player.duration ?? Duration.zero;
-  int get queueIndex => _mixed ? _mixedIndex.clamp(0, _items.length) : _player.currentIndex ?? 0;
-  int get queueLength => _mixed ? _items.length : _sequence.length;
+  int get queueIndex {
+    if (_isLong) return _order[_place];
+    return _mixed ? _mixedIndex.clamp(0, _items.length) : _player.currentIndex ?? 0;
+  }
+
+  int get queueLength => _mixed || _long ? _items.length : _sequence.length;
 
   /// The playing song's place in play order (0-based): with shuffle on,
   /// that's its place in the shuffled order, not in the list.
   int get playOrderIndex {
     if (_mixed) return queueIndex;
+    if (_long) return _place;
     final index = _player.currentIndex;
     if (index == null) return 0;
     final order = _player.effectiveIndices;
@@ -139,8 +182,8 @@ class QueuePlayer extends ChangeNotifier {
   /// Shuffle and repeat work on queues of files. A queue with Apple Music
   /// songs in it plays its runs in list order, so they're off there.
   bool get canShuffleAndRepeat => !_mixed;
-  bool get shuffle => !_mixed && _player.shuffleModeEnabled;
-  LoopMode get loopMode => _mixed ? LoopMode.off : _player.loopMode;
+  bool get shuffle => !_mixed && (_long ? _longShuffle : _player.shuffleModeEnabled);
+  LoopMode get loopMode => _mixed ? LoopMode.off : (_long ? _longLoop : _player.loopMode);
 
   /// How far through the current song, 0..1 (0 until the duration is known).
   double get progress => progressAt(position);
@@ -154,6 +197,14 @@ class QueuePlayer extends ChangeNotifier {
 
   Future<void> setShuffle(bool on) async {
     if (_mixed) return;
+    if (_long) {
+      return _edit(() async {
+        final playing = queueIndex;
+        _longShuffle = on;
+        await _reorderAround(playing);
+        notifyListeners();
+      });
+    }
     if (on) await _player.shuffle();
     await _player.setShuffleModeEnabled(on);
   }
@@ -161,10 +212,18 @@ class QueuePlayer extends ChangeNotifier {
   /// Off → repeat the queue → repeat this song → off.
   Future<void> cycleLoopMode() async {
     if (_mixed) return;
-    await _player.setLoopMode(switch (_player.loopMode) {
+    final mode = switch (loopMode) {
       LoopMode.off => LoopMode.all,
       LoopMode.all => LoopMode.one,
       LoopMode.one => LoopMode.off,
+    };
+    if (!_long) return _player.setLoopMode(mode);
+    await _edit(() async {
+      _longLoop = mode;
+      await _player.setLoopMode(mode == LoopMode.one ? mode : LoopMode.off);
+      // The songs after the last one come or go.
+      await _refill(_place);
+      notifyListeners();
     });
   }
 
@@ -188,8 +247,10 @@ class QueuePlayer extends ChangeNotifier {
   }) async {
     if (queue.isEmpty) return;
     _source = source;
+    final (wasShuffle, wasLoop) = (shuffle, loopMode);
     if (queue.any((s) => s.isAppleMusic)) {
       _mixed = true;
+      _long = false;
       _items = List.unmodifiable(queue);
       await _endModes();
       await _edit(() => _playFrom(startIndex.clamp(0, queue.length - 1)));
@@ -201,10 +262,21 @@ class QueuePlayer extends ChangeNotifier {
       _run = const [];
       if (_runIsAppleMusic) unawaited(AppleMusicService.stop());
     }
+    final start = startIndex.clamp(0, queue.length - 1);
     await _edit(() async {
+      if (queue.length > _longOver) {
+        await _becomeLong(queue, wasShuffle, wasLoop);
+        return _loadAt(_orderFrom(start));
+      }
+      if (_long) {
+        _long = false;
+        _items = const [];
+        await _player.setShuffleModeEnabled(wasShuffle);
+        await _player.setLoopMode(wasLoop);
+      }
       await _player.setAudioSources([
         for (final song in queue) _sourceFor(song),
-      ], initialIndex: startIndex.clamp(0, queue.length - 1));
+      ], initialIndex: start);
     });
     _start();
   }
@@ -227,6 +299,12 @@ class QueuePlayer extends ChangeNotifier {
     final queued = [for (final s in queue) s.filePath];
     final wanted = [...before, current, ...after].map((s) => s.filePath).toList();
     if (listEquals(queued, wanted)) return;
+
+    if (_long || wanted.length > _longOver) {
+      await _becomeLong([...before, current, ...after], shuffle, loopMode);
+      await _reorderAround(before.length);
+      return notifyListeners();
+    }
 
     // Clear everything around the playing song, then rebuild both sides.
     if (index + 1 < _sequence.length) {
@@ -261,13 +339,102 @@ class QueuePlayer extends ChangeNotifier {
   Future<void> next() async {
     if (!hasNext) return;
     if (_mixed) return _edit(() => _jumpTo(_mixedIndex + 1));
+    if (_long) return _step(1);
     await _player.seekToNext();
   }
 
   Future<void> previous() async {
     if (!hasPrevious) return;
     if (_mixed) return _edit(() => _jumpTo(_mixedIndex - 1));
+    if (_long) return _step(-1);
     await _player.seekToPrevious();
+  }
+
+  // --- Long queues ---------------------------------------------------------
+
+  bool get _isLong => _long && !_mixed;
+
+  /// The playing song's place in play order.
+  int get _place {
+    final index = _player.currentIndex ?? _anchorIndex;
+    return (_anchorPlace + index - _anchorIndex) % _items.length;
+  }
+
+  int get _songsAhead => _sequence.length - 1 - (_player.currentIndex ?? 0);
+
+  /// Takes over shuffle and repeat from the player.
+  Future<void> _becomeLong(List<Song> songs, bool shuffle, LoopMode loop) async {
+    if (_player.shuffleModeEnabled) await _player.setShuffleModeEnabled(false);
+    if (_player.loopMode == LoopMode.all) await _player.setLoopMode(LoopMode.off);
+    _long = true;
+    _longShuffle = shuffle;
+    _longLoop = loop;
+    _items = List.unmodifiable(songs);
+    _order = List.generate(songs.length, (i) => i);
+  }
+
+  /// Sets the play order with [item] playing: first when shuffled, or at its
+  /// own place. Returns that place.
+  int _orderFrom(int item) {
+    _order = List.generate(_items.length, (i) => i);
+    if (!_longShuffle) return item;
+    _order
+      ..removeAt(item)
+      ..shuffle()
+      ..insert(0, item);
+    return 0;
+  }
+
+  Song _songAt(int place) => _items[_order[place % _items.length]];
+
+  /// Hands the player the stretch around [place] and starts there.
+  Future<void> _loadAt(int place) async {
+    final from = math.max(0, place - _behind);
+    _anchorIndex = place - from;
+    _anchorPlace = place;
+    _validFrom = 0;
+    await _player.setAudioSources([
+      for (var i = from; i <= _lastPlace(place); i++) _sourceFor(_songAt(i)),
+    ], initialIndex: _anchorIndex);
+  }
+
+  /// The last place to queue with [place] playing. Repeating the queue
+  /// carries on from the top past its end.
+  int _lastPlace(int place) => _longLoop == LoopMode.all
+      ? place + _ahead
+      : math.min(place + _ahead, _items.length - 1);
+
+  Future<void> _reorderAround(int item) => _refill(_orderFrom(item));
+
+  /// Keeps the playing song, now at [place], and replaces what follows it.
+  Future<void> _refill(int place) async {
+    final index = _player.currentIndex ?? 0;
+    _anchorIndex = _validFrom = index;
+    _anchorPlace = place;
+    if (index + 1 < _sequence.length) {
+      await _player.removeAudioSourceRange(index + 1, _sequence.length);
+    }
+    await _topUp();
+  }
+
+  Future<void> _topUp() async {
+    if (!_isLong || _songsAhead >= _topUpBelow) return;
+    final place = _place;
+    final more = [
+      for (var i = place + _songsAhead + 1; i <= _lastPlace(place); i++) _sourceFor(_songAt(i)),
+    ];
+    if (more.isNotEmpty) await _player.addAudioSources(more);
+  }
+
+  /// Skips to the next or previous song.
+  Future<void> _step(int by) async {
+    if (_longLoop == LoopMode.one) return _player.seek(Duration.zero);
+    final index = (_player.currentIndex ?? 0) + by;
+    if (index >= _validFrom && index < _sequence.length) {
+      return _player.seek(Duration.zero, index: index);
+    }
+    // Further back than the player was given.
+    await _edit(() => _loadAt((_place + by) % _items.length));
   }
 
   // --- Mixed queues --------------------------------------------------------
@@ -388,6 +555,7 @@ class QueuePlayer extends ChangeNotifier {
       if (index > 0) await _player.removeAudioSourceRange(0, index);
       await _endModes();
       _mixed = true;
+      _long = false;
       _run = [current];
       _runIndex = 0;
       _runIsAppleMusic = false;
