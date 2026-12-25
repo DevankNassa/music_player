@@ -11,7 +11,7 @@ Version numbers (`version: X.Y.Z+N` in `pubspec.yaml`, used by both
 stores):
 - **X**: a different app (new name, data that doesn't carry over). Rare.
 - **Y**: a release with new features people would notice. 1.1 = Apple
-  Music, iCloud tags, Siri, Ask for a mix, suggested tags.
+  Music, Siri, Ask for a mix, suggested tags.
 - **Z**: changes to what's already in that release: fixes, redesigns,
   better results. Each design-canvas page marked with a version (the
   "1.1.2" page) is built as that version. 1.1.1 = the fixes after build 6
@@ -414,15 +414,41 @@ Test on the iPhone 17:
 - [ ] App Store Connect → Accessibility: claim only the labels whose
       sections pass (table near the end of `ACCESSIBILITY.md`).
 
-## 10. iCloud tag sync (off in 1.1.0)
+## 10. Version 1.2.0: safe tag saving, iCloud sync, speed
 
-Decided 22 December 2026: 1.1.0 ships without iCloud sync, because the
-CloudKit schema isn't deployed and it couldn't be tested. To turn it on in a
-later version:
-- [ ] Deploy the CloudKit schema to Production (section 7, *Before
-      submitting*).
-- [ ] Set `iCloudTagsEnabled = true` in `lib/services/apple_services.dart`.
-- [ ] Register `CloudTags` again in `ios/Runner/AppDelegate.swift`.
-- [ ] Set `CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;` again for the
-      Runner target's Debug, Release and Profile configurations.
-- [ ] Test sync and reinstall on a device through TestFlight.
+Built 25 December 2026. Tags on Apple Music songs sync through the user's
+private iCloud database (it was off in 1.1.0).
+
+Before testing sync, and before any release:
+- [ ] CloudKit Console: create the `SongTags` record type and deploy it to
+      Production (section 7, *Before submitting*, has the exact fields).
+      Until then the Apple Music page shows an iCloud error and tags stay on
+      the phone; they go up by themselves once it's deployed.
+- [ ] Copy the iCloud and Apple Music parts of `docs/privacy-policy.md` to the
+      hosted page **before** anyone outside gets this build. The live policy
+      promises it will be updated first.
+- [ ] Check the reasons declared for reading file dates in
+      `PrivacyInfo.xcprivacy` (C617.1 and 3B52.1) on Apple's page.
+- [ ] Update the store texts: *What's New* and "Tags on Apple Music songs are
+      kept in the app" in `store/appstore/listing.md`.
+
+Saving tags:
+- The tag library is built from `third_party/audiotags/rust` for every
+  platform. On iOS `third_party/audiotags/build-ios.sh` does that in both
+  workflows; the app won't build without it.
+- A save works on a copy, reads it back, and swaps it in for the song.
+- Real-file tests:
+  `LD_LIBRARY_PATH=third_party/audiotags/linux flutter test`.
+
+Test on the iPhone, with **copies** of songs:
+- [ ] Tag a song in a Syncthing folder and one in the app's own folder: the
+      tag sticks after a restart and the song plays to the end, also when it's
+      the one playing. (Swapping files in a picked folder is new on iOS.)
+- [ ] Tap 3 or 4 tags fast on a big song: all are kept.
+- [ ] Tag a song on the computer, let it sync, reopen the app: the tag shows.
+- [ ] Apple Music page says tags are kept in iCloud; tag a song, delete the
+      app, reinstall, connect Apple Music: the tag is back.
+- [ ] Close the app, then ask Siri to play a saved mix.
+- [ ] Play a saved mix, open the Mix tab: the order stays shuffled.
+- [ ] A queue of over 500 songs with the phone locked for an hour.
+- [ ] A sideloaded build (free Apple ID) opens and doesn't crash.
