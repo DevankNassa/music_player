@@ -221,6 +221,7 @@ class LibraryStore extends ChangeNotifier {
   Future<void> rescanFolders() async {
     final onDisk = <String>{};
     final found = <String, Song>{};
+    final savesBefore = _saveCount;
     for (final folder in [..._watchedFolders]) {
       final index = LibraryIndex(folder, builtIn: folder == _builtInFolder);
       final (:files, :upToDate) = await index.scan();
@@ -250,8 +251,11 @@ class LibraryStore extends ChangeNotifier {
 
     for (final (i, old) in _songs.indexed) {
       final now = found.remove(old.filePath);
-      // A song being saved shows what it's about to have.
-      if (now == null || _saves.containsKey(old.filePath)) continue;
+      if (now == null) continue;
+      // Being saved, or saved since the scan started: what the scan read may
+      // be from before that.
+      if (_saves.containsKey(old.filePath)) continue;
+      if ((_savedAt[old.filePath] ?? 0) > savesBefore) continue;
       if (now.title == old.title && now.artist == old.artist && setEquals(now.tags, old.tags)) {
         continue;
       }
@@ -318,6 +322,7 @@ class LibraryStore extends ChangeNotifier {
       try {
         saves.inFile = await _writeFile(path, whole);
         saves.missed = const TagChange();
+        _savedAt[path] = ++_saveCount;
       } catch (_) {
         // The next save in line, if there is one, tries again.
         saves.missed = whole;
@@ -337,6 +342,10 @@ class LibraryStore extends ChangeNotifier {
   }
 
   final Map<String, _FileSaves> _saves = {};
+
+  /// Saves done so far, and which of them was the last for each file.
+  int _saveCount = 0;
+  final Map<String, int> _savedAt = {};
 
   void _showTags(String path, Set<String> tags) {
     final index = _songs.indexWhere((s) => s.filePath == path);

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:audiotags/audiotags.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:insta_playlist/models/song.dart';
 import 'package:insta_playlist/services/library_service.dart';
 import 'package:insta_playlist/services/tag_service.dart';
 import 'package:insta_playlist/state/library_store.dart';
@@ -125,6 +126,21 @@ void main() {
       await TagService.changeTags(path, const TagChange(remove: {'Rock'}));
       await library.rescanFolders();
       expect(shown(), {'Pop', 'laptop', 'phone'});
+    });
+
+    test('a rescan never brings back the tags from before a save', () async {
+      final library = LibraryStore();
+      addTearDown(library.dispose);
+      await library.addFolder(music.path);
+      final path = song('song.mp3');
+      Song now() => library.songs.firstWhere((s) => s.filePath == path);
+      for (var i = 0; i < 25; i++) {
+        final save = library.setTags(now(), {...now().tags, 'n$i'});
+        final rescan = Future<void>.delayed(Duration(milliseconds: i % 8), library.rescanFolders);
+        await (save, rescan).wait;
+        expect(now().tags, contains('n$i'));
+      }
+      expect(now().tags, hasLength(27));
     });
 
     test('a locked subfolder does not hide the other songs', () async {

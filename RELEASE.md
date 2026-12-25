@@ -427,8 +427,6 @@ Before testing sync, and before any release:
 - [ ] Copy the iCloud and Apple Music parts of `docs/privacy-policy.md` to the
       hosted page **before** anyone outside gets this build. The live policy
       promises it will be updated first.
-- [ ] Check the reasons declared for reading file dates in
-      `PrivacyInfo.xcprivacy` (C617.1 and 3B52.1) on Apple's page.
 - [ ] Update the store texts: *What's New* and "Tags on Apple Music songs are
       kept in the app" in `store/appstore/listing.md`.
 
