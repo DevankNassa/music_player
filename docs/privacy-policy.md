@@ -4,7 +4,7 @@ title: Privacy Policy
 
 # Privacy Policy
 
-_Last updated: 22 December 2026_
+_Last updated: 25 December 2026_
 
 Instant Playlist ("the app") is a music player for audio files you already
 have on your device, and, if you connect it, for songs from Apple Music. This
@@ -35,19 +35,21 @@ The app then uses Apple's MusicKit to show and play songs from your Apple
 Music library and subscription. This goes directly between your device and
 Apple, under your own Apple Account; the developer never sees your library,
 what you play, or your account details. Tags you give Apple Music songs are
-saved by the app on your device, keyed by the song's Apple Music ID and
+saved by the app (see iCloud below), keyed by the song's Apple Music ID and
 its standard recording code (ISRC), not inside Apple Music. You can turn
 access off at any time in Settings → Privacy & Security → Media & Apple
 Music.
 
-## iCloud
+## iCloud (optional)
 
-The app does not sync tags through iCloud. Tags on your own files are saved
-inside those files, and tags on Apple Music songs stay on your device and are
-removed when you delete the app. Test versions of 1.1 on TestFlight, up to
-build 11, included an unfinished sync feature that used your own **private**
-iCloud database, which the developer cannot read. If sync is added later,
-this policy will be updated first.
+From version 1.2, if you're signed in to iCloud, the app keeps the tags you
+give Apple Music songs in your own **private** iCloud database, so they sync
+between your devices and come back after a reinstall. Apple stores this data
+under your Apple Account; the developer cannot read it. To stop syncing, turn
+off iCloud for Instant Playlist in Settings → [your name] → iCloud. Without
+iCloud, and in earlier versions, these tags stay on your device only and are
+removed when you delete the app. Tags on your own files are saved inside those
+files, not in iCloud.
 
 ## On-device features
 

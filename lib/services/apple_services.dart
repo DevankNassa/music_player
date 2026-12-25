@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../models/song.dart';
@@ -12,13 +13,17 @@ import '../models/song.dart';
 /// instead of throwing.
 
 Future<T?> _call<T>(MethodChannel channel, String method, [Object? args]) async {
-  if (!Platform.isIOS) return null;
+  if (!Platform.isIOS && !debugPretendIOS) return null;
   try {
     return await channel.invokeMethod<T>(method, args);
   } on MissingPluginException {
     return null;
   }
 }
+
+/// Lets tests answer the channels below.
+@visibleForTesting
+bool debugPretendIOS = false;
 
 // ---------------------------------------------------------------------------
 // Apple Music
@@ -167,11 +172,10 @@ class AppleMusicService {
 // ---------------------------------------------------------------------------
 // Tags in iCloud
 
-/// Off until iCloud sync has been tested: the CloudKit schema isn't deployed
-/// to Production, so it would only show errors. While off, nothing calls
-/// CloudKit, tags on Apple Music songs stay on the phone, and the texts say
-/// so. To turn it back on, see "iCloud tag sync" in RELEASE.md.
-const bool iCloudTagsEnabled = false;
+/// Needs the CloudKit schema in Production; see "iCloud tag sync" in
+/// RELEASE.md. While off, nothing calls CloudKit, tags on Apple Music songs
+/// stay on the phone, and the texts say so.
+const bool iCloudTagsEnabled = true;
 
 enum CloudStatus { unsupported, available, noAccount, restricted, unknown }
 
@@ -207,11 +211,25 @@ class CloudTagsService {
     ];
   }
 
-  static Future<void> save(String key, Set<String> tags, DateTime modified) => _call<void>(
-    _channel,
-    'save',
-    {'key': key, 'tags': tags.toList(), 'modified': modified.millisecondsSinceEpoch},
-  );
+  /// CloudKit takes at most 400 records at once.
+  static const _atOnce = 200;
+
+  /// Saves [records] over what iCloud has. Throws a [PlatformException] if
+  /// it couldn't.
+  static Future<void> save(List<CloudTagRecord> records) async {
+    for (var i = 0; i < records.length; i += _atOnce) {
+      await _call<void>(_channel, 'save', {
+        'records': [
+          for (final r in records.skip(i).take(_atOnce))
+            {
+              'key': r.key,
+              'tags': r.tags.toList(),
+              'modified': r.modified.millisecondsSinceEpoch,
+            },
+        ],
+      });
+    }
+  }
 
   static Future<void> openSettings() => _call<void>(_channel, 'openSettings');
 }

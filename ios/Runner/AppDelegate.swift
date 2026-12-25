@@ -4,13 +4,6 @@ import UniformTypeIdentifiers
 
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
-  override func application(
-    _ application: UIApplication,
-    didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
-  ) -> Bool {
-    return super.application(application, didFinishLaunchingWithOptions: launchOptions)
-  }
-
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     let registry = engineBridge.pluginRegistry
@@ -20,9 +13,9 @@ import UniformTypeIdentifiers
     if let registrar = registry.registrar(forPlugin: "AppleMusicBridge") {
       AppleMusicBridge.register(with: registrar)
     }
-    // CloudTags isn't registered while iCloud sync is off (iCloudTagsEnabled
-    // in apple_services.dart): without the iCloud entitlement, creating a
-    // CKContainer crashes the app.
+    if let registrar = registry.registrar(forPlugin: "CloudTags") {
+      CloudTags.register(with: registrar)
+    }
     if let registrar = registry.registrar(forPlugin: "Intelligence") {
       Intelligence.register(with: registrar)
     }

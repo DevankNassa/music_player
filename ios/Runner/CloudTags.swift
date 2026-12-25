@@ -14,6 +14,17 @@ final class CloudTags: NSObject, FlutterPlugin {
   private lazy var database = CKContainer(identifier: Self.containerId).privateCloudDatabase
   private var zoneReady = false
 
+  /// Whether this build may use the container. Creating a CKContainer
+  /// without the iCloud entitlement crashes the app, which is what a
+  /// sideloaded copy signed with a free Apple ID would do. Such copies carry
+  /// their provisioning profile; App Store ones have none.
+  private static let isAllowed: Bool = {
+    guard let url = Bundle.main.url(forResource: "embedded", withExtension: "mobileprovision"),
+          let profile = try? Data(contentsOf: url)
+    else { return true }
+    return profile.range(of: Data(containerId.utf8)) != nil
+  }()
+
   static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
       name: "insta_playlist/cloud_tags", binaryMessenger: registrar.messenger())
@@ -24,6 +35,7 @@ final class CloudTags: NSObject, FlutterPlugin {
     let args = call.arguments as? [String: Any] ?? [:]
     switch call.method {
     case "status":
+      guard Self.isAllowed else { return result("unsupported") }
       CKContainer(identifier: Self.containerId).accountStatus { status, _ in
         let name: String
         switch status {
@@ -43,13 +55,11 @@ final class CloudTags: NSObject, FlutterPlugin {
         }
       }
     case "save":
-      guard let key = args["key"] as? String else { return result(nil) }
-      let tags = args["tags"] as? [String] ?? []
-      let modified = Date(
-        timeIntervalSince1970: Double(args["modified"] as? Int ?? 0) / 1000)
+      let records = (args["records"] as? [[String: Any]] ?? []).compactMap(self.record)
+      guard !records.isEmpty else { return result(nil) }
       ensureZone { error in
         if let error { return self.fail(result, error) }
-        self.save(key: key, tags: tags, modified: modified) { error in
+        self.save(records) { error in
           if let error { return self.fail(result, error) }
           DispatchQueue.main.async { result(nil) }
         }
@@ -98,6 +108,7 @@ final class CloudTags: NSObject, FlutterPlugin {
     var records = records
     var nextToken: CKServerChangeToken?
     var moreComing = false
+    var zoneError: Error?
     let config = CKFetchRecordZoneChangesOperation.ZoneConfiguration()
     config.previousServerChangeToken = token
     let op = CKFetchRecordZoneChangesOperation(
@@ -110,13 +121,18 @@ final class CloudTags: NSObject, FlutterPlugin {
       records.append([
         "key": key,
         "tags": record["tags"] as? [String] ?? [],
-        "modified": Int(modified.timeIntervalSince1970 * 1000),
+        "modified": Int((modified.timeIntervalSince1970 * 1000).rounded()),
       ])
     }
     op.recordZoneFetchResultBlock = { _, result in
-      if case .success(let info) = result {
+      switch result {
+      case .success(let info):
         nextToken = info.serverChangeToken
         moreComing = info.moreComing
+      case .failure(let error):
+        // Without this a half-read zone looks complete, and older tags here
+        // would be uploaded over newer ones there.
+        zoneError = error
       }
     }
     op.fetchRecordZoneChangesResultBlock = { result in
@@ -124,7 +140,9 @@ final class CloudTags: NSObject, FlutterPlugin {
       case .failure(let error):
         done(records, error)
       case .success:
-        if moreComing, let nextToken {
+        if let zoneError {
+          done(records, zoneError)
+        } else if moreComing, let nextToken {
           self.fetchAll(token: nextToken, into: records, done)
         } else {
           done(records, nil)
@@ -135,15 +153,19 @@ final class CloudTags: NSObject, FlutterPlugin {
     database.add(op)
   }
 
-  private func save(
-    key: String, tags: [String], modified: Date, _ done: @escaping (Error?) -> Void
-  ) {
+  private func record(_ map: [String: Any]) -> CKRecord? {
+    guard let key = map["key"] as? String else { return nil }
     let record = CKRecord(
       recordType: Self.recordType, recordID: CKRecord.ID(recordName: key, zoneID: zoneId))
     record["key"] = key as CKRecordValue
-    record["tags"] = tags as CKRecordValue
-    record["modified"] = modified as CKRecordValue
-    let op = CKModifyRecordsOperation(recordsToSave: [record], recordIDsToDelete: nil)
+    record["tags"] = (map["tags"] as? [String] ?? []) as CKRecordValue
+    let modified = (map["modified"] as? NSNumber)?.doubleValue ?? 0
+    record["modified"] = Date(timeIntervalSince1970: modified / 1000) as CKRecordValue
+    return record
+  }
+
+  private func save(_ records: [CKRecord], _ done: @escaping (Error?) -> Void) {
+    let op = CKModifyRecordsOperation(recordsToSave: records, recordIDsToDelete: nil)
     // Overwrite whatever is on the server; Dart already picked the newer.
     op.savePolicy = .allKeys
     op.modifyRecordsResultBlock = { result in

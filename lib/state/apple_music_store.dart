@@ -170,31 +170,35 @@ class AppleMusicStore extends ChangeNotifier {
   }
 
   /// Merges the tags in iCloud with the ones here: the newer change of
-  /// each song wins, and ones only here are uploaded.
+  /// each song wins, and newer ones here are uploaded.
   Future<void> syncFromCloud() async {
     if (!iCloudTagsEnabled) return;
     _cloud = await CloudTagsService.status();
     if (_cloud != CloudStatus.available) return notifyListeners();
     try {
       final remote = await CloudTagsService.fetchAll();
-      final seen = <String>{};
+      // Whole milliseconds, as they're stored.
+      final remoteTimes = <String, int>{};
       var changed = false;
       for (final r in remote) {
-        seen.add(r.key);
+        final time = remoteTimes[r.key] = r.modified.millisecondsSinceEpoch;
         final local = _tags[r.key];
-        if (local == null || r.modified.isAfter(local.modified)) {
+        if (local == null || time > local.modified.millisecondsSinceEpoch) {
           _tags[r.key] = (tags: r.tags, modified: r.modified);
           changed = true;
         }
       }
-      for (final MapEntry(:key, :value) in _tags.entries) {
-        if (!seen.contains(key)) unawaited(CloudTagsService.save(key, value.tags, value.modified));
-      }
-      _cloudError = null;
       if (changed) {
         _saveTags();
         _publish();
       }
+      // New here, or changed here while iCloud couldn't be reached.
+      await CloudTagsService.save([
+        for (final MapEntry(:key, :value) in _tags.entries)
+          if (value.modified.millisecondsSinceEpoch > (remoteTimes[key] ?? -1))
+            CloudTagRecord(key, value.tags, value.modified),
+      ]);
+      _cloudError = null;
     } on PlatformException catch (e) {
       _cloudError = e.message;
     }
@@ -206,18 +210,27 @@ class AppleMusicStore extends ChangeNotifier {
     final key = tagKey(song);
     final modified = DateTime.now();
     _tags[key] = (tags: tags, modified: modified);
-    _saveTags();
-    if (_cloud == CloudStatus.available) {
+    await _saveTags();
+    if (_cloud == CloudStatus.available) unawaited(_upload(key));
+  }
+
+  /// Uploads changes one after the other, so an older one can't arrive last.
+  /// What fails goes up with the next sync.
+  Future<void> _upload(String key) {
+    return _uploads = _uploads.then((_) async {
+      final (:tags, :modified) = _tags[key]!;
       try {
-        await CloudTagsService.save(key, tags, modified);
+        await CloudTagsService.save([CloudTagRecord(key, tags, modified)]);
+        if (_cloudError == null) return;
         _cloudError = null;
       } on PlatformException catch (e) {
-        // Uploaded on the next sync instead.
         _cloudError = e.message;
-        notifyListeners();
       }
-    }
+      notifyListeners();
+    });
   }
+
+  Future<void> _uploads = Future.value();
 
   void _publish() {
     library.setAppleMusicSongs([
@@ -245,7 +258,7 @@ class AppleMusicStore extends ChangeNotifier {
     'keepLocal': _cloudWarningDismissed,
   });
 
-  void _saveTags() => _tagsFile.write({
+  Future<void> _saveTags() => _tagsFile.write({
     for (final MapEntry(:key, :value) in _tags.entries)
       key: {'tags': value.tags.toList(), 'modified': value.modified.millisecondsSinceEpoch},
   });
