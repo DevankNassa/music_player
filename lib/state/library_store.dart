@@ -40,9 +40,9 @@ class LibraryStore extends ChangeNotifier {
   String? _builtInFolder;
 
   /// Every song: files first, then Apple Music.
-  List<Song> get songs => List.unmodifiable([..._songs, ..._appleMusic]);
+  List<Song> get songs => _allSongs ??= List.unmodifiable([..._songs, ..._appleMusic]);
 
-  List<Song> get fileSongs => List.unmodifiable(_songs);
+  List<Song> get fileSongs => _fileSongs ??= List.unmodifiable(_songs);
   List<Song> get appleMusicSongs => _appleMusic;
 
   /// Replaces the Apple Music songs (when they load, or the user changes
@@ -61,9 +61,39 @@ class LibraryStore extends ChangeNotifier {
   /// so screens holding on to it (the Mix faders) can let go.
   Stream<String> get tagDeleted => _tagDeleted.stream;
 
-  Set<String> get allTags => songs.expand((s) => s.tags).toSet();
+  Set<String> get allTags => _allTags ??= Set.unmodifiable(_songsPerTag.keys);
 
-  int songCountWithTag(String tag) => songs.where((s) => s.tags.contains(tag)).length;
+  int songCountWithTag(String tag) => _songsPerTag[tag] ?? 0;
+
+  /// Worked out once per change, not on every read: the open tabs read these
+  /// many times each time anything on screen changes, and with thousands of
+  /// songs going through them all each time made every tap stutter.
+  List<Song>? _allSongs;
+  List<Song>? _fileSongs;
+  Set<String>? _allTags;
+  Map<String, int>? _tagCounts;
+
+  Map<String, int> get _songsPerTag {
+    if (_tagCounts case final counts?) return counts;
+    final counts = <String, int>{};
+    for (final song in songs) {
+      for (final tag in song.tags) {
+        counts[tag] = (counts[tag] ?? 0) + 1;
+      }
+    }
+    return _tagCounts = counts;
+  }
+
+  /// Every change to the songs ends here, so this is where the lists above
+  /// go out of date.
+  @override
+  void notifyListeners() {
+    _allSongs = null;
+    _fileSongs = null;
+    _allTags = null;
+    _tagCounts = null;
+    super.notifyListeners();
+  }
 
   int songCountIn(String folder) => _songs.where((s) => p.isWithin(folder, s.filePath)).length;
 
