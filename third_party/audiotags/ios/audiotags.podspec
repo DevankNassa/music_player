@@ -1,19 +1,10 @@
-# Download the binaries from GitHub.
-version = "1.4.5"
-lib_url = "https://github.com/erikas-taroza/audiotags/releases/download/v#{version}/ios.zip"
-
-`
-mkdir Frameworks
-cd Frameworks
-# Patched: upstream had a typo here ("]d") that made the check always
-# fail, so the binary was never downloaded and iOS builds failed to link.
-if [ ! -d audiotags.xcframework ]
-then
-  curl -L "#{lib_url}" -o ios.zip
-  unzip ios.zip -d 'audiotags.xcframework'
-fi
-cd ..
-`
+# Patched: upstream downloads its prebuilt library here. Ours has fixes that
+# keep a song's other details when its tags are saved, so it's built from
+# rust/ instead, and building without it stops here rather than quietly
+# shipping the old one.
+unless File.directory?(File.join(__dir__, 'Frameworks', 'audiotags.xcframework'))
+  raise 'Run third_party/audiotags/build-ios.sh first (it needs a Mac with rustup).'
+end
 
 Pod::Spec.new do |s|
   s.name             = 'audiotags'

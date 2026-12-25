@@ -1,9 +1,9 @@
-use lofty::{Accessor, ItemKey};
+use lofty::tag::{Accessor, ItemKey};
 
 use super::picture::Picture;
 
 /// Represents the metadata of the file.
-#[derive(Default)]
+#[derive(Clone, Default, PartialEq)]
 pub struct Tag {
     /// The title of the song.
     pub title: Option<String>,
@@ -56,8 +56,8 @@ impl Tag {
     }
 }
 
-impl From<&lofty::Tag> for Tag {
-    fn from(tag: &lofty::Tag) -> Self {
+impl From<&lofty::tag::Tag> for Tag {
+    fn from(tag: &lofty::tag::Tag) -> Self {
         let pictures = tag
             .pictures()
             .iter()
@@ -72,25 +72,33 @@ impl From<&lofty::Tag> for Tag {
             })
             .collect::<Vec<Picture>>();
 
-        let bpm = if let Some(bpm_decimal) = tag.get_string(&ItemKey::Bpm) {
-            Some(str::parse::<f32>(bpm_decimal).unwrap())
-        } else {
-            tag.get_string(&ItemKey::IntegerBpm)
-                .map(|bpm_int| str::parse::<f32>(bpm_int).unwrap())
-        };
+        // Some files say "128 BPM"; anything that isn't a number is left out
+        // rather than making the whole song unreadable.
+        let bpm = tag
+            .get_string(ItemKey::Bpm)
+            .or_else(|| tag.get_string(ItemKey::IntegerBpm))
+            .and_then(|bpm| bpm.trim().parse::<f32>().ok());
+
+        // A file can hold several genres. They're all the song's tags, so
+        // none may be dropped.
+        let genres = tag
+            .get_strings(ItemKey::Genre)
+            .filter(|genre| !genre.trim().is_empty())
+            .collect::<Vec<&str>>();
+        let genre = (!genres.is_empty()).then(|| genres.join(";"));
 
         Tag {
             title: tag.title().map(|f| f.to_string()),
             track_artist: tag.artist().map(|f| f.to_string()),
             album: tag.album().map(|f| f.to_string()),
-            album_artist: tag.get_string(&ItemKey::AlbumArtist).map(|e| e.to_string()),
-            year: tag.year(),
-            genre: tag.genre().map(|f| f.to_string()),
+            album_artist: tag.get_string(ItemKey::AlbumArtist).map(|e| e.to_string()),
+            year: tag.date().map(|date| date.year as u32),
+            genre,
             track_number: tag.track(),
             track_total: tag.track_total(),
             disc_number: tag.disk(),
             disc_total: tag.disk_total(),
-            lyrics: tag.get_string(&ItemKey::Lyrics).map(|e| e.to_string()),
+            lyrics: tag.get_string(ItemKey::Lyrics).map(|e| e.to_string()),
             pictures,
             duration: None,
             bpm,

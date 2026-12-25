@@ -1,6 +1,7 @@
 use std::fmt::Debug;
 
 /// An object representing a picture metadata.
+#[derive(Clone)]
 pub struct Picture {
     /// The type of picture (ex. front cover)
     pub picture_type: PictureType,
@@ -17,6 +18,14 @@ impl Picture {
             mime_type,
             bytes,
         }
+    }
+}
+
+/// Pictures count as the same by their bytes: the type and format may have
+/// been narrowed to the ones known here.
+impl PartialEq for Picture {
+    fn eq(&self, other: &Self) -> bool {
+        self.bytes == other.bytes
     }
 }
 
@@ -74,7 +83,7 @@ macro_rules! impl_enum_from
 // Almost the same as lofty's PictureType except without
 // the undefined type.
 /// The type of picture of the song.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum PictureType {
     Other,
     Icon,
@@ -100,7 +109,7 @@ pub enum PictureType {
 }
 
 impl_enum_from!(
-    lofty::PictureType,
+    lofty::picture::PictureType,
     PictureType,
     Other;
     Other,
@@ -129,7 +138,7 @@ impl_enum_from!(
 // The same as lofty's MimeType.
 // TODO: Support unknown type (code gen doesn't work for it) https://github.com/fzyzcjy/flutter_rust_bridge/issues/1073
 /// The MIME type of the picture.
-#[derive(Debug)]
+#[derive(Clone, Copy, Debug)]
 pub enum MimeType {
     Png,
     Jpeg,
@@ -141,7 +150,7 @@ pub enum MimeType {
 }
 
 impl_enum_from!(
-    lofty::MimeType,
+    lofty::picture::MimeType,
     MimeType,
     Png;
     Png,

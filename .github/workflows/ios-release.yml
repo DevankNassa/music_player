@@ -3,7 +3,7 @@
 # tab ("Run workflow"). The build number is the workflow run number, so
 # every upload is unique; the version name comes from pubspec.yaml.
 #
-# Needs these repository secrets (see RELEASE.md, step 4):
+# Needs these repository secrets (see RELEASE.md, section 5):
 #   IOS_DIST_CERT_P12_BASE64   Apple Distribution certificate + key, base64
 #   IOS_DIST_CERT_PASSWORD     password of that .p12
 #   IOS_PROFILE_BASE64         App Store provisioning profile, base64
@@ -37,6 +37,19 @@ jobs:
           cache: true
 
       - run: flutter pub get
+
+      # The tag reader and writer, from our patched source.
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            third_party/audiotags/rust/target
+          key: audiotags-ios-${{ hashFiles('third_party/audiotags/rust/**/*.rs', 'third_party/audiotags/rust/Cargo.lock', 'third_party/audiotags/build-ios.sh') }}
+      - name: Build the tag library
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          third_party/audiotags/build-ios.sh
 
       - name: Install signing certificate and profile
         env:
