@@ -6,6 +6,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/song.dart';
+import '../services/library_index.dart';
 import '../services/library_service.dart';
 import '../services/tag_service.dart';
 
@@ -82,23 +83,37 @@ class LibraryStore extends ChangeNotifier {
     _scansRunning++;
     notifyListeners();
     try {
-      final paths = (await LibraryService.listAudioFiles(folderPath))
-          .where((path) => !_knownPaths.contains(path))
-          .toList();
-      _scanTotal += paths.length;
+      final index = LibraryIndex(folderPath, builtIn: builtIn);
+      final (:files, :upToDate) = await index.scan();
+      // Files that haven't changed since last time show up at once.
+      final known = [for (final f in files) ?f.song];
+      addSongs(known);
+      final unread = [
+        for (final f in files)
+          if (f.song == null && !_knownPaths.contains(f.path)) f,
+      ];
+      _scanTotal += unread.length;
       notifyListeners();
-      // Songs appear in batches as they're read, so a big folder fills in
+      // The rest appear in batches as they're read, so a big folder fills in
       // instead of showing nothing until the end.
       final batch = <Song>[];
-      for (final path in paths) {
-        batch.add(await LibraryService.loadSongFromPath(path));
-        _scanDone++;
-        if (batch.length == 25) {
+      for (var i = 0; i < unread.length; i += _readsAtOnce) {
+        final files = unread.skip(i).take(_readsAtOnce).toList();
+        final read = await Future.wait([for (final f in files) LibraryService.readSong(f.path)]);
+        for (final (j, r) in read.indexed) {
+          batch.add(r.song);
+          // One that couldn't be read is tried again next time.
+          if (r.readable) files[j].song = r.song;
+        }
+        _scanDone += files.length;
+        if (batch.length >= 24) {
           addSongs([...batch]);
           batch.clear();
         }
       }
       addSongs(batch);
+      if (known.isNotEmpty && unread.isNotEmpty) _sortLike(files);
+      if (!upToDate) unawaited(index.save(files));
     } finally {
       if (--_scansRunning == 0) {
         _scanDone = 0;
@@ -110,6 +125,25 @@ class LibraryStore extends ChangeNotifier {
       _watchedFolders.add(folderPath);
       _watchFolder(folderPath);
     }
+  }
+
+  /// Reading a file is mostly waiting, so a few go at once.
+  static const _readsAtOnce = 8;
+
+  /// Puts a folder's songs in the order of [files], among the places they
+  /// already have, so a song that had to be read again doesn't move.
+  void _sortLike(List<ScannedFile> files) {
+    final order = {for (final (i, f) in files.indexed) f.path: i};
+    final places = [
+      for (final (i, s) in _songs.indexed)
+        if (order.containsKey(s.filePath)) i,
+    ];
+    final sorted = [for (final i in places) _songs[i]]
+      ..sort((a, b) => order[a.filePath]!.compareTo(order[b.filePath]!));
+    for (final (i, place) in places.indexed) {
+      _songs[place] = sorted[i];
+    }
+    notifyListeners();
   }
 
   /// Drops [folderPath]'s songs from the library, stops watching it and
@@ -126,6 +160,7 @@ class LibraryStore extends ChangeNotifier {
       return orphaned;
     });
     notifyListeners();
+    await LibraryIndex(folderPath).delete();
     await LibraryService.forgetFolder(folderPath);
   }
 

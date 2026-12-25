@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!-- App Store privacy manifest. The app collects nothing and doesn't track;
-     the only "required reason" API in the app's own code is UserDefaults,
-     used to remember picked music folders (MusicFolderAccess). Plugins ship
-     their own manifests. -->
+     the "required reason" APIs in the app's own code are UserDefaults, used
+     to remember picked music folders (MusicFolderAccess), and file times,
+     used to see which songs changed since the last launch, in the app's own
+     folder and in picked ones (LibraryIndex). Plugins ship their own
+     manifests. -->
 <plist version="1.0">
 <dict>
 	<key>NSPrivacyTracking</key>
@@ -20,6 +22,15 @@
 			<key>NSPrivacyAccessedAPITypeReasons</key>
 			<array>
 				<string>CA92.1</string>
+			</array>
+		</dict>
+		<dict>
+			<key>NSPrivacyAccessedAPIType</key>
+			<string>NSPrivacyAccessedAPICategoryFileTimestamp</string>
+			<key>NSPrivacyAccessedAPITypeReasons</key>
+			<array>
+				<string>C617.1</string>
+				<string>3B52.1</string>
 			</array>
 		</dict>
 	</array>
